@@ -1,0 +1,39 @@
+use std::time::Duration;
+
+use deskduck_audio::{AudioEvent, AudioService, MeterDemand, deskduck_core::AppSettings};
+
+#[test]
+fn audio_service_spawns_emits_initial_sessions_and_shuts_down_cleanly() {
+    let settings = AppSettings::default();
+    let (mut service, events) =
+        AudioService::spawn(settings.clone()).expect("MTA COM audio service should spawn");
+
+    let mut saw_sessions = false;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        match events.recv_timeout(Duration::from_millis(250)) {
+            Ok(AudioEvent::SessionsChanged { .. }) => {
+                saw_sessions = true;
+                break;
+            }
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    assert!(
+        saw_sessions,
+        "expected initial AudioEvent::SessionsChanged after spawn"
+    );
+
+    service
+        .set_meter_demand(MeterDemand::Active)
+        .expect("enabling meter demand should succeed");
+    service
+        .set_meter_demand(MeterDemand::Idle)
+        .expect("disabling meter demand should succeed");
+    service
+        .update_settings(settings)
+        .expect("updating settings should succeed");
+
+    service.shutdown();
+}
