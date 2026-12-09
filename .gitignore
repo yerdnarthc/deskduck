@@ -11,3 +11,6 @@ TestResults/
 # NuGet
 *.nupkg
 *.snupkg
+
+# Local agent config
+.agents/mcp_config.json
