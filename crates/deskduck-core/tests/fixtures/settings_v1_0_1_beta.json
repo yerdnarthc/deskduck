@@ -1,0 +1,17 @@
+{
+  "Enabled": true,
+  "TargetProcessName": "Spotify",
+  "TriggerProcesses": [
+    "FL Studio",
+    "Godot",
+    "Discord"
+  ],
+  "DuckFactor": 0.25,
+  "AttackMilliseconds": 100,
+  "HoldMilliseconds": 400,
+  "ReleaseMilliseconds": 800,
+  "TriggerMode": "Level",
+  "ThresholdDb": -27.0,
+  "PendingRestoreVolume": 0.85,
+  "PendingRestoreTarget": "Spotify"
+}

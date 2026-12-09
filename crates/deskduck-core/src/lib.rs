@@ -1,0 +1,9 @@
+//! Core domain types, settings persistence, and ducking state machine for `DeskDuck`.
+
+#![forbid(unsafe_code)]
+
+mod process_name;
+mod settings;
+
+pub use process_name::ProcessName;
+pub use settings::{AppSettings, SettingsError, TriggerMode, default_settings_path};
