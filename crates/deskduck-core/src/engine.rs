@@ -394,14 +394,16 @@ impl DuckEngine {
         // New target session(s) while ducked: assert the current ducked volume on them.
         if matches!(self.state, DuckState::Ducking | DuckState::Ducked)
             && matches!(self.capture, VolumeCapture::Active { .. })
-            && let TargetState::Present { signature, .. } = target
-            && *signature != self.applied_signature
         {
-            actions.push(EngineAction::SetTargetVolume {
-                target: self.settings.target_process_name.clone(),
-                volume: self.current_volume,
-            });
-            self.applied_signature.clone_from(signature);
+            if let TargetState::Present { signature, .. } = target {
+                if *signature != self.applied_signature {
+                    actions.push(EngineAction::SetTargetVolume {
+                        target: self.settings.target_process_name.clone(),
+                        volume: self.current_volume,
+                    });
+                    self.applied_signature.clone_from(signature);
+                }
+            }
         }
     }
 
@@ -603,11 +605,11 @@ impl DuckEngine {
             }
         }
 
-        if let Some(deadline) = self.hold_until
-            && now >= deadline
-        {
-            self.hold_until = None;
-            self.on_hold_elapsed(now, actions);
+        if let Some(deadline) = self.hold_until {
+            if now >= deadline {
+                self.hold_until = None;
+                self.on_hold_elapsed(now, actions);
+            }
         }
     }
 
@@ -725,9 +727,7 @@ impl DuckEngine {
                 }
             }
             DuckState::Releasing => {
-                if !self.last_target_present
-                    && let Some(normal) = self.capture.normal()
-                {
+                if let (false, Some(normal)) = (self.last_target_present, self.capture.normal()) {
                     self.capture = VolumeCapture::PendingRestore { normal };
                     self.sync_persisted_capture(actions);
                     actions.push(EngineAction::Log(format!(
