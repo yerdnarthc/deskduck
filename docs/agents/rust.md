@@ -20,11 +20,13 @@ Recorded configuration for engineering skills working in this repository. This f
 
 ```powershell
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-When diagnosing clippy failures under `rtk`, use `rtk bypass cargo clippy --workspace --all-targets` so error lines are not condensed away.
+When diagnosing clippy failures under `rtk`, use `rtk bypass cargo clippy --workspace --all-targets -- -D warnings` so error lines are not condensed away. Note: `clippy::incompatible_msrv` checks std APIs only (not post-1.85 syntax like `let`-chains); run `cargo +1.85 check --workspace` when the 1.85 toolchain is installed locally.
+
+For `v1.0.1-beta` C# parity reference, read from git tag `v1.0.1-beta` (`git show v1.0.1-beta:DeskDuck/...`); working-tree `DeskDuck/` only holds ignored build artifacts.
 
 Optional supply-chain check: `cargo audit`. (`cargo hack`, `cargo udeps`, and `cargo miri` are not currently configured.) After adding or reorganizing modules across tickets, run `codegraph sync` to keep the local `.codegraph/` index fresh.
 

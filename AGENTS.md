@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues and specs are tracked in GitHub Issues (`yerdnarthc/deskduck`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Before running `gh` (reading, creating, or linking issues in `yerdnarthc/deskduck`), read `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
