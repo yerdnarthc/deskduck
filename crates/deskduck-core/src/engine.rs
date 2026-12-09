@@ -83,18 +83,34 @@ pub enum EngineAction {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum VolumeCapture {
     None,
-    Active { normal: f32 },
-    PendingRestore { normal: f32 },
+    Active { target: ProcessName, normal: f32 },
+    PendingRestore { target: ProcessName, normal: f32 },
 }
 
 impl VolumeCapture {
-    fn normal(self) -> Option<f32> {
+    fn normal(&self) -> Option<f32> {
         match self {
             Self::None => None,
-            Self::Active { normal } | Self::PendingRestore { normal } => Some(normal),
+            Self::Active { normal, .. } | Self::PendingRestore { normal, .. } => Some(*normal),
+        }
+    }
+
+    fn target(&self) -> Option<&ProcessName> {
+        match self {
+            Self::None => None,
+            Self::Active { target, .. } | Self::PendingRestore { target, .. } => Some(target),
+        }
+    }
+
+    fn pair(&self) -> Option<(&ProcessName, f32)> {
+        match self {
+            Self::None => None,
+            Self::Active { target, normal } | Self::PendingRestore { target, normal } => {
+                Some((target, *normal))
+            }
         }
     }
 }
@@ -139,6 +155,7 @@ pub struct DuckEngine {
 impl DuckEngine {
     /// Creates a new `DuckEngine`, recovering any matching `pending_restore_volume`
     /// saved before a previous exit or clearing stale data for a different target.
+    #[must_use]
     pub fn new(mut settings: AppSettings) -> (Self, Vec<EngineAction>) {
         settings.normalize();
         let mut actions = Vec::new();
@@ -146,7 +163,10 @@ impl DuckEngine {
 
         if let Some(pending) = settings.pending_restore_volume {
             if settings.pending_restore_target.as_ref() == Some(&settings.target_process_name) {
-                capture = VolumeCapture::PendingRestore { normal: pending };
+                capture = VolumeCapture::PendingRestore {
+                    target: settings.target_process_name.clone(),
+                    normal: pending,
+                };
                 actions.push(EngineAction::Log(format!(
                     "Recovered un-restored volume {pending:.2} for {} (saved before exit).",
                     settings.target_process_name
@@ -180,20 +200,22 @@ impl DuckEngine {
     /// pending-restore capture state. Callers should follow with [`EngineEvent::Refresh`].
     pub fn update_settings(&mut self, mut settings: AppSettings) {
         settings.normalize();
-        match self.capture {
+        match &self.capture {
             VolumeCapture::None => {
                 settings.pending_restore_volume = None;
                 settings.pending_restore_target = None;
             }
-            VolumeCapture::Active { normal } | VolumeCapture::PendingRestore { normal } => {
-                settings.pending_restore_volume = Some(normal);
-                settings.pending_restore_target = Some(self.settings.target_process_name.clone());
+            VolumeCapture::Active { target, normal }
+            | VolumeCapture::PendingRestore { target, normal } => {
+                settings.pending_restore_volume = Some(*normal);
+                settings.pending_restore_target = Some(target.clone());
             }
         }
         self.settings = settings;
     }
 
     /// Processes one [`EngineEvent`] and returns all resulting [`EngineAction`]s.
+    #[must_use]
     pub fn handle_event(&mut self, event: EngineEvent) -> Vec<EngineAction> {
         let mut actions = Vec::new();
         match event {
@@ -305,29 +327,40 @@ impl DuckEngine {
         reason: &str,
         actions: &mut Vec<EngineAction>,
     ) {
-        let VolumeCapture::PendingRestore { normal } = self.capture else {
+        let VolumeCapture::PendingRestore {
+            target: captured_target,
+            normal,
+        } = self.capture.clone()
+        else {
             return;
         };
+        if captured_target != self.settings.target_process_name {
+            return;
+        }
         let TargetState::Present {
-            volume: actual,
+            volume: raw_actual,
             signature,
         } = target
         else {
             return;
         };
+        let actual = sanitize_volume(*raw_actual);
 
         if !self.active_triggers.is_empty() {
-            self.capture = VolumeCapture::Active { normal };
-            self.begin_duck_retained(now, reason.to_owned(), *actual, signature, actions);
+            self.capture = VolumeCapture::Active {
+                target: captured_target,
+                normal,
+            };
+            self.begin_duck_retained(now, reason.to_owned(), actual, signature, actions);
             return;
         }
 
         let ducked_level = ducked_volume(normal, self.settings.duck_factor);
-        if *actual < normal - RECONCILE_NORMAL_EPSILON
-            && *actual <= ducked_level + RECONCILE_DUCKED_EPSILON
+        if actual < normal - RECONCILE_NORMAL_EPSILON
+            && actual <= ducked_level + RECONCILE_DUCKED_EPSILON
         {
             actions.push(EngineAction::SetTargetVolume {
-                target: self.settings.target_process_name.clone(),
+                target: captured_target,
                 volume: normal,
             });
             self.current_volume = normal;
@@ -438,7 +471,7 @@ impl DuckEngine {
             let mut seen = HashSet::new();
             return matching
                 .into_iter()
-                .filter(|r| r.is_active && seen.insert(r.name.clone()))
+                .filter(|r| r.is_active && seen.insert(&r.name))
                 .map(|r| r.name.clone())
                 .collect();
         }
@@ -478,7 +511,7 @@ impl DuckEngine {
         let mut seen = HashSet::new();
         matching
             .into_iter()
-            .filter(|r| self.level_latched.contains(&r.name) && seen.insert(r.name.clone()))
+            .filter(|r| self.level_latched.contains(&r.name) && seen.insert(&r.name))
             .map(|r| r.name.clone())
             .collect()
     }
@@ -491,7 +524,7 @@ impl DuckEngine {
         let mut seen = HashSet::new();
         let parts: Vec<String> = readings
             .iter()
-            .filter(|r| active.contains(&r.name) && seen.insert(r.name.clone()))
+            .filter(|r| active.contains(&r.name) && seen.insert(&r.name))
             .map(|r| {
                 format!(
                     "{} ({:.0} dB ≥ {:.0} dB)",
@@ -519,17 +552,24 @@ impl DuckEngine {
             ));
             return;
         }
-        let TargetState::Present { volume: actual, .. } = target else {
+        let TargetState::Present {
+            volume: raw_actual, ..
+        } = target
+        else {
             actions.push(EngineAction::Log(format!(
                 "Test Duck: target '{}' has no audio session.",
                 self.settings.target_process_name
             )));
             return;
         };
+        let actual = sanitize_volume(*raw_actual);
 
         self.test_phase = TestPhase::Attack;
-        self.capture = VolumeCapture::Active { normal: *actual };
-        self.current_volume = *actual;
+        self.capture = VolumeCapture::Active {
+            target: self.settings.target_process_name.clone(),
+            normal: actual,
+        };
+        self.current_volume = actual;
         self.applied_signature.clear();
         self.active_triggers.clear();
         self.sync_persisted_capture(actions);
@@ -537,11 +577,11 @@ impl DuckEngine {
             "Test Duck: {actual:.2} -> ducking"
         )));
 
-        let target_vol = ducked_volume(*actual, self.settings.duck_factor);
+        let target_vol = ducked_volume(actual, self.settings.duck_factor);
         self.set_state(DuckState::Ducking, "manual test".to_owned(), actions);
         self.start_ramp(
             now,
-            *actual,
+            actual,
             target_vol,
             self.settings.attack_milliseconds,
             actions,
@@ -555,12 +595,16 @@ impl DuckEngine {
         self.release_queued = false;
         self.test_phase = TestPhase::None;
 
-        let Some(normal) = self.capture.normal() else {
+        let Some((captured_target, normal)) = self.capture.pair().map(|(t, n)| (t.clone(), n))
+        else {
             return;
         };
 
         if matches!(target, TargetState::Missing) {
-            self.capture = VolumeCapture::PendingRestore { normal };
+            self.capture = VolumeCapture::PendingRestore {
+                target: captured_target,
+                normal,
+            };
             self.sync_persisted_capture(actions);
             actions.push(EngineAction::Log(
                 "Exiting with target missing — restore pending.".to_owned(),
@@ -569,7 +613,7 @@ impl DuckEngine {
         }
 
         actions.push(EngineAction::SetTargetVolume {
-            target: self.settings.target_process_name.clone(),
+            target: captured_target,
             volume: normal,
         });
         self.current_volume = normal;
@@ -591,7 +635,11 @@ impl DuckEngine {
             let vol = f64::from(ramp.from) + (f64::from(ramp.to) - f64::from(ramp.from)) * t;
             self.current_volume = f64_to_f32(vol);
             actions.push(EngineAction::SetTargetVolume {
-                target: self.settings.target_process_name.clone(),
+                target: self
+                    .capture
+                    .target()
+                    .unwrap_or(&self.settings.target_process_name)
+                    .clone(),
                 volume: self.current_volume,
             });
             self.emit_state_changed(actions);
@@ -621,7 +669,7 @@ impl DuckEngine {
         actions: &mut Vec<EngineAction>,
     ) {
         let TargetState::Present {
-            volume: actual,
+            volume: raw_actual,
             signature,
         } = target
         else {
@@ -636,13 +684,17 @@ impl DuckEngine {
             ));
             return;
         };
+        let actual = sanitize_volume(*raw_actual);
 
-        self.capture = VolumeCapture::Active { normal: *actual };
-        self.current_volume = *actual;
+        self.capture = VolumeCapture::Active {
+            target: self.settings.target_process_name.clone(),
+            normal: actual,
+        };
+        self.current_volume = actual;
         self.applied_signature.clone_from(signature);
         self.sync_persisted_capture(actions);
 
-        let target_vol = ducked_volume(*actual, self.settings.duck_factor);
+        let target_vol = ducked_volume(actual, self.settings.duck_factor);
         actions.push(EngineAction::Log(format!(
             "{} volume: {actual:.2} -> {target_vol:.2}",
             self.settings.target_process_name
@@ -650,7 +702,7 @@ impl DuckEngine {
         self.set_state(DuckState::Ducking, reason, actions);
         self.start_ramp(
             now,
-            *actual,
+            actual,
             target_vol,
             self.settings.attack_milliseconds,
             actions,
@@ -696,7 +748,11 @@ impl DuckEngine {
             self.ramp = None;
             self.current_volume = to;
             actions.push(EngineAction::SetTargetVolume {
-                target: self.settings.target_process_name.clone(),
+                target: self
+                    .capture
+                    .target()
+                    .unwrap_or(&self.settings.target_process_name)
+                    .clone(),
                 volume: to,
             });
             self.on_ramp_finished(now, actions);
@@ -716,8 +772,8 @@ impl DuckEngine {
     fn on_ramp_finished(&mut self, now: Instant, actions: &mut Vec<EngineAction>) {
         match self.state {
             DuckState::Ducking => {
-                let reason = self.reason.clone();
-                self.set_state(DuckState::Ducked, reason, actions);
+                self.state = DuckState::Ducked;
+                self.emit_state_changed(actions);
                 if self.test_phase == TestPhase::Attack {
                     self.test_phase = TestPhase::Hold;
                     self.hold_until = Some(now + TEST_HOLD_DURATION);
@@ -727,8 +783,14 @@ impl DuckEngine {
                 }
             }
             DuckState::Releasing => {
-                if let (false, Some(normal)) = (self.last_target_present, self.capture.normal()) {
-                    self.capture = VolumeCapture::PendingRestore { normal };
+                if let (false, Some((captured_target, normal))) = (
+                    self.last_target_present,
+                    self.capture.pair().map(|(t, n)| (t.clone(), n)),
+                ) {
+                    self.capture = VolumeCapture::PendingRestore {
+                        target: captured_target,
+                        normal,
+                    };
                     self.sync_persisted_capture(actions);
                     actions.push(EngineAction::Log(format!(
                         "Target missing — will restore {normal:.2} when it returns."
@@ -791,8 +853,8 @@ impl DuckEngine {
             "Hold completed — restoring {:.2} -> {normal:.2}",
             self.current_volume
         )));
-        let reason = self.reason.clone();
-        self.set_state(DuckState::Releasing, reason, actions);
+        self.state = DuckState::Releasing;
+        self.emit_state_changed(actions);
         self.start_ramp(
             now,
             self.current_volume,
@@ -808,16 +870,19 @@ impl DuckEngine {
         self.release_queued = false;
         self.test_phase = TestPhase::None;
 
-        if let Some(normal) = self.capture.normal() {
+        if let Some((captured_target, normal)) = self.capture.pair().map(|(t, n)| (t.clone(), n)) {
             if matches!(target, TargetState::Missing) {
-                self.capture = VolumeCapture::PendingRestore { normal };
+                self.capture = VolumeCapture::PendingRestore {
+                    target: captured_target,
+                    normal,
+                };
                 self.sync_persisted_capture(actions);
                 actions.push(EngineAction::Log(
                     "Disabled with target missing — restore pending.".to_owned(),
                 ));
             } else {
                 actions.push(EngineAction::SetTargetVolume {
-                    target: self.settings.target_process_name.clone(),
+                    target: captured_target,
                     volume: normal,
                 });
                 self.current_volume = normal;
@@ -830,11 +895,11 @@ impl DuckEngine {
     }
 
     fn sync_persisted_capture(&mut self, actions: &mut Vec<EngineAction>) {
-        match self.capture {
-            VolumeCapture::Active { normal } | VolumeCapture::PendingRestore { normal } => {
-                self.settings.pending_restore_volume = Some(normal);
-                self.settings.pending_restore_target =
-                    Some(self.settings.target_process_name.clone());
+        match &self.capture {
+            VolumeCapture::Active { target, normal }
+            | VolumeCapture::PendingRestore { target, normal } => {
+                self.settings.pending_restore_volume = Some(*normal);
+                self.settings.pending_restore_target = Some(target.clone());
             }
             VolumeCapture::None => {
                 self.settings.pending_restore_volume = None;
@@ -860,6 +925,14 @@ impl DuckEngine {
     }
 }
 
+fn sanitize_volume(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        1.0
+    }
+}
+
 fn ducked_volume(normal: f32, duck_factor: f64) -> f32 {
     f64_to_f32(f64::from(normal) * duck_factor)
 }
@@ -870,5 +943,9 @@ fn ducked_volume(normal: f32, duck_factor: f64) -> f32 {
     reason = "volume scalar in 0.0..=1.0 fits cleanly in f32"
 )]
 fn f64_to_f32(value: f64) -> f32 {
-    value.clamp(0.0, 1.0) as f32
+    if value.is_finite() {
+        value.clamp(0.0, 1.0) as f32
+    } else {
+        1.0
+    }
 }

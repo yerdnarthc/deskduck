@@ -795,3 +795,212 @@ fn restore_for_exit_restores_when_present_and_persists_when_missing() {
             .any(|s| s.pending_restore_volume == Some(0.9))
     );
 }
+
+#[test]
+fn disabling_mid_duck_with_missing_target_retains_pending_restore() {
+    let t0 = Instant::now();
+    let settings = AppSettings {
+        attack_milliseconds: 0,
+        ..AppSettings::default()
+    };
+    let (mut engine, _) = DuckEngine::new(settings.clone());
+
+    let _ = engine.handle_event(EngineEvent::Refresh {
+        now: t0,
+        readings: vec![active_reading("FL Studio", -10.0)],
+        target: target_present(0.85, "s1"),
+    });
+    assert_eq!(engine.state(), DuckState::Ducked);
+
+    let mut disabled = settings;
+    disabled.enabled = false;
+    engine.update_settings(disabled);
+    let actions = engine.handle_event(EngineEvent::Refresh {
+        now: t0 + Duration::from_millis(10),
+        readings: vec![active_reading("FL Studio", -10.0)],
+        target: TargetState::Missing,
+    });
+    assert_eq!(engine.state(), DuckState::Disabled);
+    assert_eq!(volume_actions(&actions), Vec::<f32>::new());
+    assert_eq!(engine.settings().pending_restore_volume, Some(0.85));
+    assert!(
+        persisted_settings(&actions)
+            .iter()
+            .any(|s| s.pending_restore_volume == Some(0.85))
+    );
+}
+
+#[test]
+fn test_duck_ignores_refresh_while_active_and_skips_when_disabled() {
+    let t0 = Instant::now();
+    let settings = AppSettings {
+        attack_milliseconds: 50,
+        release_milliseconds: 50,
+        ..AppSettings::default()
+    };
+    let (mut engine, _) = DuckEngine::new(settings.clone());
+
+    // Start TestDuck -> Ducking.
+    let _ = engine.handle_event(EngineEvent::TestDuck {
+        now: t0,
+        target: target_present(0.8, "s1"),
+    });
+    assert_eq!(engine.state(), DuckState::Ducking);
+
+    // Refresh arriving mid-TestDuck must not interrupt or emit actions.
+    let actions = engine.handle_event(EngineEvent::Refresh {
+        now: t0 + Duration::from_millis(10),
+        readings: vec![active_reading("FL Studio", -10.0)],
+        target: target_present(0.8, "s1"),
+    });
+    assert_eq!(actions, Vec::<EngineAction>::new());
+    assert_eq!(engine.state(), DuckState::Ducking);
+
+    // Disabled engine skips TestDuck.
+    let mut disabled = settings;
+    disabled.enabled = false;
+    let (mut disabled_engine, _) = DuckEngine::new(disabled);
+    let _ = disabled_engine.handle_event(EngineEvent::Refresh {
+        now: t0,
+        readings: vec![],
+        target: target_present(0.8, "s1"),
+    });
+    assert_eq!(disabled_engine.state(), DuckState::Disabled);
+
+    let actions = disabled_engine.handle_event(EngineEvent::TestDuck {
+        now: t0 + Duration::from_millis(10),
+        target: target_present(0.8, "s1"),
+    });
+    assert_eq!(disabled_engine.state(), DuckState::Disabled);
+    assert_eq!(volume_actions(&actions), Vec::<f32>::new());
+    assert!(
+        actions
+            .iter()
+            .any(|a| matches!(a, EngineAction::Log(msg) if msg.contains("skipped")))
+    );
+}
+
+#[test]
+fn target_missing_through_full_duck_and_hold_returns_to_normal_without_volume_set() {
+    let t0 = Instant::now();
+    let settings = AppSettings {
+        hold_milliseconds: 100,
+        ..AppSettings::default()
+    };
+    let (mut engine, _) = DuckEngine::new(settings);
+
+    let _ = engine.handle_event(EngineEvent::Refresh {
+        now: t0,
+        readings: vec![active_reading("FL Studio", -10.0)],
+        target: TargetState::Missing,
+    });
+    assert_eq!(engine.state(), DuckState::Ducked);
+
+    let t_hold = t0 + Duration::from_millis(20);
+    let _ = engine.handle_event(EngineEvent::Refresh {
+        now: t_hold,
+        readings: vec![],
+        target: TargetState::Missing,
+    });
+    assert_eq!(engine.state(), DuckState::Holding);
+
+    let actions = engine.handle_event(EngineEvent::Tick {
+        now: t_hold + Duration::from_millis(100),
+    });
+    assert_eq!(engine.state(), DuckState::Normal);
+    assert_eq!(volume_actions(&actions), Vec::<f32>::new());
+}
+
+#[test]
+fn pending_restore_near_normal_within_0_005_is_left_alone() {
+    let t0 = Instant::now();
+    // duck_factor = 1.0 so actual (0.797) <= ducked + 0.02 (0.82) holds,
+    // while actual < normal - 0.005 (0.795) is FALSE.
+    let settings = AppSettings {
+        target_process_name: pname("Spotify"),
+        duck_factor: 1.0,
+        pending_restore_volume: Some(0.8),
+        pending_restore_target: Some(pname("Spotify")),
+        ..AppSettings::default()
+    };
+    let (mut engine, _) = DuckEngine::new(settings);
+
+    let actions = engine.handle_event(EngineEvent::Refresh {
+        now: t0,
+        readings: vec![],
+        target: target_present(0.797, "s1"),
+    });
+    assert_eq!(volume_actions(&actions), Vec::<f32>::new());
+    assert_eq!(engine.settings().pending_restore_volume, None);
+    assert!(
+        actions
+            .iter()
+            .any(|a| matches!(a, EngineAction::Log(msg) if msg.contains("leaving alone")))
+    );
+}
+
+#[test]
+fn non_finite_and_out_of_range_target_volumes_are_sanitized() {
+    let t0 = Instant::now();
+    let settings = AppSettings {
+        duck_factor: 0.25,
+        attack_milliseconds: 0,
+        ..AppSettings::default()
+    };
+
+    // NaN volume sanitizes to 1.0 (ducked to 0.25).
+    let (mut engine, _) = DuckEngine::new(settings.clone());
+    let actions = engine.handle_event(EngineEvent::Refresh {
+        now: t0,
+        readings: vec![active_reading("FL Studio", -10.0)],
+        target: target_present(f32::NAN, "s1"),
+    });
+    assert_approx(volume_actions(&actions)[0], 0.25);
+    assert_eq!(engine.settings().pending_restore_volume, Some(1.0));
+
+    // Out-of-range volume (1.5) clamps to 1.0.
+    let (mut engine, _) = DuckEngine::new(settings);
+    let actions = engine.handle_event(EngineEvent::Refresh {
+        now: t0,
+        readings: vec![active_reading("FL Studio", -10.0)],
+        target: target_present(1.5, "s1"),
+    });
+    assert_approx(volume_actions(&actions)[0], 0.25);
+    assert_eq!(engine.settings().pending_restore_volume, Some(1.0));
+}
+
+#[test]
+fn changing_target_mid_duck_still_restores_original_captured_target() {
+    let t0 = Instant::now();
+    let settings = AppSettings {
+        target_process_name: pname("Spotify"),
+        duck_factor: 0.25,
+        attack_milliseconds: 0,
+        ..AppSettings::default()
+    };
+    let (mut engine, _) = DuckEngine::new(settings.clone());
+
+    let _ = engine.handle_event(EngineEvent::Refresh {
+        now: t0,
+        readings: vec![active_reading("FL Studio", -10.0)],
+        target: target_present(0.8, "s1"),
+    });
+    assert_eq!(engine.state(), DuckState::Ducked);
+
+    // User switches target to "VLC" while Spotify is still ducked.
+    let mut switched = settings;
+    switched.target_process_name = pname("VLC");
+    engine.update_settings(switched);
+
+    let actions = engine.handle_event(EngineEvent::RestoreForExit {
+        target: target_present(0.2, "s1"),
+    });
+    assert!(
+        actions.iter().any(|a| matches!(
+            a,
+            EngineAction::SetTargetVolume { target, volume }
+                if *target == pname("Spotify") && (*volume - 0.8).abs() < 1e-4
+        )),
+        "expected restore to target Spotify, got {actions:?}"
+    );
+}
