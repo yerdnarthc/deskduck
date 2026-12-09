@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use deskduck_core::{
-    AppSettings, DuckEngine, EngineAction, EngineEvent, ProcessName, TargetState, TriggerMode,
-    TriggerReading,
+    AppSettings, DuckEngine, DuckState, EngineAction, EngineEvent, ProcessName, TargetState,
+    TriggerMode, TriggerReading,
 };
+use windows::Win32::Foundation::S_OK;
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     IAudioSessionControl2, IAudioSessionEvents, IAudioSessionManager2, IAudioSessionNotification,
@@ -179,6 +180,7 @@ impl AudioWorker {
                 break;
             }
 
+            self.sync_meter_deadline();
             self.service_deadlines(Instant::now());
         }
     }
@@ -301,10 +303,11 @@ impl AudioWorker {
             self.emit_log(format!(
                 "Failed to register endpoint notification callback: {err}"
             ));
+        } else {
+            self.device_client = Some(client);
         }
 
         self.enumerator = Some(enumerator);
-        self.device_client = Some(client);
     }
 
     fn init_default_endpoint(&mut self) {
@@ -342,12 +345,13 @@ impl AudioWorker {
             self.emit_log(format!(
                 "Failed to register session notification on {friendly_name}: {err}"
             ));
+        } else {
+            self.session_notif = Some(notif);
         }
 
         self.device = Some(device);
         friendly_name.clone_into(&mut self.device_name);
         self.manager = Some(manager);
-        self.session_notif = Some(notif);
 
         self.adopt_new_sessions();
         self.emit_log(format!(
@@ -369,8 +373,7 @@ impl AudioWorker {
         self.emit_log("Default audio render device changed; switching endpoint.".to_owned());
         self.teardown_endpoint();
         self.init_default_endpoint();
-        self.emit_sessions_changed();
-        self.refresh_engine(now);
+        self.finalize_new_endpoint(now);
     }
 
     fn best_effort_restore_on_old_endpoint(&self, target: &ProcessName, normal_volume: f32) {
@@ -387,8 +390,41 @@ impl AudioWorker {
         self.emit_log("Audio endpoint invalidated; re-initializing WASAPI.".to_owned());
         self.teardown_endpoint();
         self.init_default_endpoint();
+        self.finalize_new_endpoint(now);
+    }
+
+    fn finalize_new_endpoint(&mut self, now: Instant) {
+        if self.engine.settings().trigger_mode == TriggerMode::Level {
+            self.sample_session_peaks();
+        }
         self.emit_sessions_changed();
+
+        if matches!(
+            self.engine.state(),
+            DuckState::Ducking | DuckState::Ducked | DuckState::Holding | DuckState::Releasing
+        ) {
+            if let Some(target) = self.engine.settings().pending_restore_target.clone() {
+                self.apply_target_volume(&target, self.engine.current_volume());
+            }
+        }
+
         self.refresh_engine(now);
+    }
+
+    fn sample_session_peaks(&mut self) {
+        for session in self.sessions.values_mut() {
+            if session.state == SessionState::Expired {
+                continue;
+            }
+            let Some(meter) = session.meter.as_ref() else {
+                session.peak_db = SILENCE_FLOOR_DB;
+                continue;
+            };
+            // SAFETY: `meter` is a valid cached `IAudioMeterInformation`.
+            if let Ok(peak) = unsafe { meter.GetPeakValue() } {
+                session.peak_db = peak_to_db(peak);
+            }
+        }
     }
 
     fn adopt_new_sessions(&mut self) {
@@ -430,7 +466,8 @@ impl AudioWorker {
     fn try_track_session(&self, control: IAudioSessionControl2) -> Option<TrackedSession> {
         // SAFETY: `control` is a valid `IAudioSessionControl2`.
         let raw_id = unsafe { control.GetSessionInstanceIdentifier() }.ok()?;
-        let session_id = take_pwstr_string(raw_id);
+        // SAFETY: `raw_id` was allocated by `GetSessionInstanceIdentifier` via `CoTaskMemAlloc`.
+        let session_id = unsafe { take_pwstr_string(raw_id) };
         if session_id.is_empty() || self.sessions.contains_key(&session_id) {
             return None;
         }
@@ -445,7 +482,7 @@ impl AudioWorker {
         // SAFETY: `control` is a valid `IAudioSessionControl2`.
         let pid = unsafe { control.GetProcessId() }.unwrap_or(0);
         // SAFETY: `control` is a valid `IAudioSessionControl2`.
-        let is_system_sounds = unsafe { control.IsSystemSoundsSession() }.is_ok() || pid == 0;
+        let is_system_sounds = unsafe { control.IsSystemSoundsSession() } == S_OK || pid == 0;
 
         let origin = if is_system_sounds {
             SessionOrigin::SystemSounds
@@ -457,7 +494,10 @@ impl AudioWorker {
         // SAFETY: `control` is a valid `IAudioSessionControl2`.
         let raw_display = unsafe { control.GetDisplayName() }
             .ok()
-            .map(take_pwstr_string)
+            .map(|pwstr| {
+                // SAFETY: `pwstr` was allocated by `GetDisplayName` via `CoTaskMemAlloc`.
+                unsafe { take_pwstr_string(pwstr) }
+            })
             .unwrap_or_default();
         let display_name = if raw_display.trim().is_empty() || raw_display.starts_with('@') {
             meta.process_name.as_str().to_owned()
@@ -620,8 +660,11 @@ impl AudioWorker {
             return TargetState::Missing;
         }
 
-        for id in dead_ids {
-            self.evict_session(&id);
+        if !dead_ids.is_empty() {
+            for id in dead_ids {
+                self.evict_session(&id);
+            }
+            self.emit_sessions_changed();
         }
 
         let Some(vol) = volume else {
@@ -684,7 +727,7 @@ impl AudioWorker {
         }
 
         if invalidated {
-            self.reinitialize_endpoint(Instant::now());
+            self.device_switch_deadline = Some(Instant::now() + DEVICE_SWITCH_DEBOUNCE);
             return;
         }
 
@@ -702,13 +745,12 @@ impl AudioWorker {
             .values()
             .map(TrackedSession::snapshot)
             .collect();
-        snapshots.sort_by(|a, b| {
-            a.process_name
-                .as_str()
-                .to_lowercase()
-                .cmp(&b.process_name.as_str().to_lowercase())
-                .then_with(|| a.pid.cmp(&b.pid))
-                .then_with(|| a.session_id.cmp(&b.session_id))
+        snapshots.sort_by_cached_key(|s| {
+            (
+                s.process_name.as_str().to_lowercase(),
+                s.pid,
+                s.session_id.clone(),
+            )
         });
         let _ = self.event_tx.send(AudioEvent::SessionsChanged {
             device_name: self.device_name.clone(),
@@ -750,13 +792,19 @@ impl AudioWorker {
 }
 
 /// Converts a COM-allocated `PWSTR` to a Rust `String` and frees it via `CoTaskMemFree`.
-fn take_pwstr_string(pwstr: PWSTR) -> String {
+///
+/// # Safety
+///
+/// `pwstr` must be either null or a valid, NUL-terminated UTF-16 string allocated via
+/// `CoTaskMemAlloc` that has not been freed elsewhere.
+unsafe fn take_pwstr_string(pwstr: PWSTR) -> String {
     if pwstr.is_null() {
         return String::new();
     }
-    // SAFETY: `pwstr` is a non-null NUL-terminated UTF-16 string returned by COM.
-    let result = unsafe { pwstr.to_string() }.unwrap_or_default();
-    // SAFETY: `pwstr` was allocated by COM (`CoTaskMemAlloc`) and is freed exactly once here.
+    // SAFETY: Caller guarantees `pwstr` is a valid NUL-terminated UTF-16 string.
+    let wide = unsafe { pwstr.as_wide() };
+    let result = String::from_utf16_lossy(wide);
+    // SAFETY: Caller guarantees `pwstr` was allocated via `CoTaskMemAlloc` and is owned here.
     unsafe { CoTaskMemFree(Some(pwstr.0.cast())) };
     result
 }

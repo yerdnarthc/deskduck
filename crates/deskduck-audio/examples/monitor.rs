@@ -7,7 +7,8 @@
 
 use std::env;
 use std::process::ExitCode;
-use std::sync::OnceLock;
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::Duration;
 
 use deskduck_audio::{
     AudioEvent, AudioService, MeterDemand, ShutdownTrigger,
@@ -18,15 +19,26 @@ use windows::Win32::System::Console::{
 };
 use windows::core::BOOL;
 
-static SHUTDOWN_TRIGGER: OnceLock<ShutdownTrigger> = OnceLock::new();
+struct ShutdownSync {
+    trigger: ShutdownTrigger,
+    done: (Mutex<bool>, Condvar),
+}
+
+static SHUTDOWN_SYNC: OnceLock<ShutdownSync> = OnceLock::new();
 
 unsafe extern "system" fn console_ctrl_handler(ctrl_type: u32) -> BOOL {
     if matches!(
         ctrl_type,
         CTRL_C_EVENT | CTRL_BREAK_EVENT | CTRL_CLOSE_EVENT
     ) {
-        if let Some(trigger) = SHUTDOWN_TRIGGER.get() {
-            trigger.trigger();
+        if let Some(sync) = SHUTDOWN_SYNC.get() {
+            sync.trigger.trigger();
+            if ctrl_type == CTRL_CLOSE_EVENT {
+                let (lock, cvar) = &sync.done;
+                if let Ok(guard) = lock.lock() {
+                    let _ = cvar.wait_timeout_while(guard, Duration::from_secs(2), |done| !*done);
+                }
+            }
         }
         BOOL(1)
     } else {
@@ -179,7 +191,10 @@ fn main() -> ExitCode {
         }
     };
 
-    let _ = SHUTDOWN_TRIGGER.set(service.shutdown_trigger());
+    let _ = SHUTDOWN_SYNC.set(ShutdownSync {
+        trigger: service.shutdown_trigger(),
+        done: (Mutex::new(false), Condvar::new()),
+    });
     // SAFETY: `console_ctrl_handler` is a valid `PHANDLER_ROUTINE` that only touches a lock-free channel.
     let _ = unsafe { SetConsoleCtrlHandler(Some(console_ctrl_handler), true) };
 
@@ -191,61 +206,72 @@ fn main() -> ExitCode {
     }
 
     while let Ok(event) = events.recv() {
-        match event {
-            AudioEvent::StateChanged {
-                state,
-                reason,
-                current_volume,
-                active_triggers,
-            } => {
-                let names: Vec<&str> = active_triggers.iter().map(ProcessName::as_str).collect();
-                println!(
-                    "[state] {state:?} | vol={:.0}% | triggers=[{}] | {reason}",
-                    current_volume * 100.0,
-                    names.join(", ")
-                );
-            }
-            AudioEvent::SessionsChanged {
-                device_name,
-                sessions,
-            } => {
-                println!(
-                    "[sessions] device='{device_name}' ({} tracked)",
-                    sessions.len()
-                );
-                for s in &sessions {
-                    println!(
-                        "  - {:<20} pid={:<6} state={:<8} peak={:>5.1} dB",
-                        s.process_name.as_str(),
-                        s.pid,
-                        s.state,
-                        s.peak_db
-                    );
-                }
-            }
-            AudioEvent::MetersUpdated { levels } => {
-                let summary: Vec<String> = levels
-                    .iter()
-                    .filter(|(_, db)| *db > -59.5)
-                    .map(|(id, db)| {
-                        let short = id.rsplit('\\').next().unwrap_or(id.as_str());
-                        format!("{short}={db:.1}dB")
-                    })
-                    .collect();
-                if !summary.is_empty() {
-                    println!("[meters] {}", summary.join(" | "));
-                }
-            }
-            AudioEvent::PersistSettings(_) => {
-                // Intentionally not persisting CLI overrides to %AppData%\DeskDuck\settings.json.
-            }
-            AudioEvent::Log(msg) => {
-                println!("[log] {msg}");
-            }
-        }
+        print_event(event);
     }
 
     service.shutdown();
+    if let Some(sync) = SHUTDOWN_SYNC.get() {
+        let (lock, cvar) = &sync.done;
+        if let Ok(mut done) = lock.lock() {
+            *done = true;
+            cvar.notify_all();
+        }
+    }
     println!("DeskDuck monitor stopped cleanly.");
     ExitCode::SUCCESS
+}
+
+fn print_event(event: AudioEvent) {
+    match event {
+        AudioEvent::StateChanged {
+            state,
+            reason,
+            current_volume,
+            active_triggers,
+        } => {
+            let names: Vec<&str> = active_triggers.iter().map(ProcessName::as_str).collect();
+            println!(
+                "[state] {state:?} | vol={:.0}% | triggers=[{}] | {reason}",
+                current_volume * 100.0,
+                names.join(", ")
+            );
+        }
+        AudioEvent::SessionsChanged {
+            device_name,
+            sessions,
+        } => {
+            println!(
+                "[sessions] device='{device_name}' ({} tracked)",
+                sessions.len()
+            );
+            for s in &sessions {
+                println!(
+                    "  - {:<20} pid={:<6} state={:<8} peak={:>5.1} dB",
+                    s.process_name.as_str(),
+                    s.pid,
+                    s.state,
+                    s.peak_db
+                );
+            }
+        }
+        AudioEvent::MetersUpdated { levels } => {
+            let summary: Vec<String> = levels
+                .iter()
+                .filter(|(_, db)| *db > -59.5)
+                .map(|(id, db)| {
+                    let short = id.rsplit('\\').next().unwrap_or(id.as_str());
+                    format!("{short}={db:.1}dB")
+                })
+                .collect();
+            if !summary.is_empty() {
+                println!("[meters] {}", summary.join(" | "));
+            }
+        }
+        AudioEvent::Log(msg) => {
+            println!("[log] {msg}");
+        }
+        // Intentionally ignore PersistSettings (do not overwrite %AppData%\DeskDuck\settings.json)
+        // and any future non-exhaustive AudioEvent variants.
+        _ => {}
+    }
 }

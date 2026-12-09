@@ -10,14 +10,10 @@ fn audio_service_spawns_emits_initial_sessions_and_shuts_down_cleanly() {
 
     let mut saw_sessions = false;
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while std::time::Instant::now() < deadline {
-        match events.recv_timeout(Duration::from_millis(250)) {
-            Ok(AudioEvent::SessionsChanged { .. }) => {
-                saw_sessions = true;
-                break;
-            }
-            Ok(_) => {}
-            Err(_) => break,
+    while let Ok(event) = events.recv_deadline(deadline) {
+        if matches!(event, AudioEvent::SessionsChanged { .. }) {
+            saw_sessions = true;
+            break;
         }
     }
     assert!(

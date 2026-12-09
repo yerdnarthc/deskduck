@@ -20,11 +20,12 @@ use crate::com::InternalEvent;
 pub const SILENCE_FLOOR_DB: f64 = -60.0;
 
 /// Errors returned by [`AudioService`] startup or command dispatch.
+#[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum AudioError {
     /// Failed to initialize MTA COM on the dedicated audio worker thread.
-    #[error("failed to initialize Windows COM (MTA): {0}")]
-    ComInit(#[source] windows::core::Error),
+    #[error("failed to initialize Windows COM (MTA) (HRESULT 0x{hresult:08X}): {message}")]
+    ComInit { hresult: i32, message: String },
 
     /// Failed to spawn the dedicated audio worker thread.
     #[error("failed to spawn audio worker thread: {0}")]
@@ -54,6 +55,7 @@ impl fmt::Display for SessionState {
 }
 
 /// Immutable snapshot of one tracked Windows audio session.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioSessionSnapshot {
     pub session_id: String,
@@ -77,7 +79,7 @@ pub enum MeterDemand {
 
 /// Commands accepted by the dedicated WASAPI audio worker thread.
 #[derive(Debug)]
-pub enum AudioCommand {
+pub(crate) enum AudioCommand {
     /// Apply updated settings and immediately re-evaluate ducking.
     UpdateSettings(AppSettings),
     /// Trigger a one-shot "Test Duck" cycle.
@@ -89,6 +91,7 @@ pub enum AudioCommand {
 }
 
 /// Events emitted by the dedicated WASAPI audio worker thread.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub enum AudioEvent {
     /// `DuckEngine` state, reason, volume, or active triggers changed.
@@ -113,8 +116,12 @@ pub enum AudioEvent {
 
 /// Handle to the unified WASAPI audio engine running on a dedicated MTA COM thread.
 ///
-/// Dropping `AudioService` automatically triggers [`AudioService::shutdown`], restoring
-/// any ducked target volume and uninitializing COM cleanly.
+/// # Blocking `Drop`
+///
+/// Dropping `AudioService` automatically calls [`AudioService::shutdown`], which blocks
+/// the dropping thread on `JoinHandle::join` until the audio worker restores any ducked
+/// target volume and uninitializes COM. Call [`AudioService::shutdown`] explicitly on a
+/// background thread if dropping from a latency-sensitive UI or async context.
 #[derive(Debug)]
 pub struct AudioService {
     internal_tx: Sender<InternalEvent>,
@@ -126,8 +133,9 @@ impl AudioService {
     ///
     /// # Errors
     ///
-    /// Returns [`AudioError::ThreadSpawn`] if the OS thread cannot be created, or
-    /// [`AudioError::ComInit`] if `CoInitializeEx(COINIT_MULTITHREADED)` fails.
+    /// Returns [`AudioError::ThreadSpawn`] if the OS thread cannot be created,
+    /// [`AudioError::ComInit`] if `CoInitializeEx(COINIT_MULTITHREADED)` fails, or
+    /// [`AudioError::ChannelClosed`] if the worker thread exits before signaling readiness.
     pub fn spawn(
         initial_settings: AppSettings,
     ) -> Result<(Self, Receiver<AudioEvent>), AudioError> {
@@ -160,7 +168,10 @@ impl AudioService {
             )),
             Ok(Err(err)) => {
                 let _ = handle.join();
-                Err(AudioError::ComInit(err))
+                Err(AudioError::ComInit {
+                    hresult: err.code().0,
+                    message: err.message(),
+                })
             }
             Err(_) => {
                 let _ = handle.join();
