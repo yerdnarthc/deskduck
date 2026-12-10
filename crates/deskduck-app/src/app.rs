@@ -24,7 +24,8 @@ use crate::controls::{
 use crate::dark_mode;
 use crate::shutdown::ShutdownCoordinator;
 use crate::theme::{
-    self, FONT_UI_BOLD, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TEXT_TITLE, TEXT_XS, TabHighlight,
+    self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TEXT_TITLE, TEXT_XS,
+    TabHighlight,
 };
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 
@@ -62,6 +63,7 @@ pub(crate) enum Message {
     SetTriggerMode(TriggerMode),
     SetThresholdDb(i32),
     SetDuckPercent(u8),
+    PersistSettings,
     CloseOverlays,
     FocusNext,
     FocusPrevious,
@@ -240,7 +242,7 @@ impl DeskDuckApp {
                 let snapped = f64::from(snap_threshold_db(db));
                 if (self.settings.threshold_db - snapped).abs() > f64::EPSILON {
                     self.settings.threshold_db = snapped;
-                    self.persist_and_apply_settings();
+                    self.apply_settings_live();
                 }
                 Task::none()
             }
@@ -248,8 +250,12 @@ impl DeskDuckApp {
                 let factor = percent_to_duck_factor(pct);
                 if (self.settings.duck_factor - factor).abs() > f64::EPSILON {
                     self.settings.duck_factor = factor;
-                    self.persist_and_apply_settings();
+                    self.apply_settings_live();
                 }
+                Task::none()
+            }
+            Message::PersistSettings => {
+                self.persist_settings();
                 Task::none()
             }
             Message::CloseOverlays => {
@@ -337,7 +343,7 @@ impl DeskDuckApp {
                 .style(theme::accent_text),
             text(device_subtitle).size(TEXT_XS).style(theme::muted_text),
         ]
-        .spacing(2.0);
+        .spacing(SP_1);
 
         let header_row = row![logo, title_col]
             .spacing(SP_3)
@@ -357,7 +363,7 @@ impl DeskDuckApp {
         let help_tab = tooltip(
             tab_button("?".to_owned(), Tab::Help, self.active_tab),
             container(text("Help — how to use DeskDuck").size(TEXT_XS))
-                .padding([4, 8])
+                .padding([SP_1, SP_2])
                 .style(theme::card_container),
             tooltip::Position::Bottom,
         );
@@ -471,10 +477,27 @@ impl DeskDuckApp {
         }
     }
 
-    fn persist_and_apply_settings(&mut self) {
+    fn apply_settings_live(&mut self) {
         self.settings.normalize();
-        let _ = self.settings.save_default();
         self.coordinator.update_settings(self.settings.clone());
+    }
+
+    fn persist_settings(&mut self) {
+        if let Err(err) = self.settings.save_default() {
+            self.push_log(format!("Failed to save settings: {err}"));
+        }
+    }
+
+    fn persist_and_apply_settings(&mut self) {
+        self.apply_settings_live();
+        self.persist_settings();
+    }
+
+    fn push_log(&mut self, line: String) {
+        self.log_lines.push_back(line);
+        while self.log_lines.len() > MAX_LOG_LINES {
+            self.log_lines.pop_front();
+        }
     }
 
     fn open_or_focus_window(&mut self) -> Task<Message> {
@@ -522,7 +545,7 @@ fn tab_button(label: String, tab: Tab, active: Tab) -> Element<'static, Message>
         TabHighlight::Inactive
     };
     button(text(label).font(FONT_UI_BOLD).size(TEXT_SM))
-        .padding([6, 12])
+        .padding([SP_2, SP_3])
         .style(theme::tab_button(highlight))
         .on_press(Message::SelectTab(tab))
         .into()

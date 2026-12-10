@@ -59,7 +59,7 @@ pub(crate) const SURFACE_RAISED: Color = iced::color!(0x0050_4945);
 pub(crate) const BORDER_COLOR: Color = iced::color!(0x0066_5C54);
 pub(crate) const TEXT_PRIMARY: Color = iced::color!(0x00EB_DBB2);
 pub(crate) const TEXT_MUTED: Color = iced::color!(0x00A8_9984);
-pub(crate) const TEXT_FAINT: Color = iced::color!(0x007C_6F64);
+pub(crate) const TEXT_FAINT: Color = iced::color!(0x0092_8374);
 pub(crate) const ACCENT: Color = iced::color!(0x00FA_AC43);
 pub(crate) const ACCENT_HOVER: Color = iced::color!(0x00FA_BD2F);
 pub(crate) const ACCENT_PRESSED: Color = iced::color!(0x00D7_9921);
@@ -141,8 +141,8 @@ pub(crate) fn list_box_container(_theme: &Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(BG_HARD)),
         border: Border {
-            color: SURFACE_RAISED,
-            width: 1.0,
+            color: Color::TRANSPARENT,
+            width: 0.0,
             radius: Radius::new(6.0),
         },
         ..container::Style::default()

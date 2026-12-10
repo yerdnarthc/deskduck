@@ -16,31 +16,31 @@ use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetF
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 use windows::core::PCWSTR;
 
-/// Caches extracted `.exe` icons by lowercased executable path.
+/// Caches extracted `.exe` icons (including negative `None` lookups) by lowercased path.
 #[derive(Debug, Default)]
 pub(crate) struct AppIconCache {
-    entries: HashMap<String, image::Handle>,
+    entries: HashMap<String, Option<image::Handle>>,
 }
 
 impl AppIconCache {
-    /// Returns the cached icon for `exe_path`, extracting and caching it on first sight.
+    /// Returns the cached icon for `exe_path`, extracting and caching the result on first sight.
     pub(crate) fn get_or_load(&mut self, exe_path: &Path) -> Option<image::Handle> {
         let key = exe_path.to_string_lossy().to_ascii_lowercase();
         if key.trim().is_empty() {
             return None;
         }
-        if let Some(handle) = self.entries.get(&key) {
-            return Some(handle.clone());
+        if let Some(cached) = self.entries.get(&key) {
+            return cached.clone();
         }
-        let handle = extract_exe_icon(exe_path)?;
+        let handle = extract_exe_icon(exe_path);
         self.entries.insert(key, handle.clone());
-        Some(handle)
+        handle
     }
 
     /// Returns an already-cached icon without performing any Win32 I/O.
     pub(crate) fn get(&self, exe_path: &Path) -> Option<image::Handle> {
         let key = exe_path.to_string_lossy().to_ascii_lowercase();
-        self.entries.get(&key).cloned()
+        self.entries.get(&key).and_then(Clone::clone)
     }
 }
 
@@ -220,9 +220,51 @@ impl Drop for OwnedScreenDc {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+    use std::sync::{Mutex, PoisonError};
+
     use windows::Win32::System::Threading::{GR_GDIOBJECTS, GetCurrentProcess, GetGuiResources};
 
-    use super::{bgra_to_rgba, extract_exe_icon};
+    use super::{AppIconCache, bgra_to_rgba, extract_exe_icon};
+
+    // Serialize Win32 SHGetFileInfoW / process-wide GR_GDIOBJECTS tests across parallel test threads.
+    static SHELL_ICON_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn icon_cache_handles_empty_case_insensitive_and_negative_lookups() {
+        let _guard = SHELL_ICON_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut cache = AppIconCache::default();
+        assert!(
+            cache.get_or_load(Path::new("   ")).is_none(),
+            "blank path should be rejected"
+        );
+        assert!(cache.entries.is_empty(), "blank path should not be cached");
+
+        let missing = Path::new("C:\\NonExistent\\DeskDuckMissingApp.exe");
+        assert!(
+            cache.get_or_load(missing).is_none(),
+            "missing exe should return None"
+        );
+        assert!(
+            cache
+                .entries
+                .contains_key("c:\\nonexistent\\deskduckmissingapp.exe"),
+            "missing exe should be negative-cached under lowercased key"
+        );
+
+        let exe = std::env::current_exe().expect("current_exe should resolve");
+        let upper = Path::new(&exe.to_string_lossy().to_ascii_uppercase()).to_path_buf();
+        assert!(
+            cache.get_or_load(&exe).is_some(),
+            "current test binary should extract an icon"
+        );
+        assert!(
+            cache.get(&upper).is_some(),
+            "cache lookup should be case-insensitive"
+        );
+    }
 
     #[test]
     fn bgra_to_rgba_swaps_red_and_blue_channels() {
@@ -248,6 +290,9 @@ mod tests {
 
     #[test]
     fn extract_exe_icon_does_not_leak_gdi_handles() {
+        let _guard = SHELL_ICON_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let exe = std::env::current_exe().expect("current_exe should resolve");
         // Warm up any one-time shell/GDI initialization.
         let _ = extract_exe_icon(&exe);

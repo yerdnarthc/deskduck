@@ -7,10 +7,10 @@ use std::path::PathBuf;
 use deskduck_audio::{AudioSessionSnapshot, SessionState};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
 use iced::widget::{
-    Space, button, checkbox, column, container, image, radio, row, scrollable, slider, text,
-    text_input, toggler,
+    Space, button, checkbox, column, container, image, mouse_area, radio, row, scrollable, slider,
+    text, text_input, toggler,
 };
-use iced::{Alignment, Element, Length};
+use iced::{Alignment, Element, Length, mouse};
 
 use crate::app::Message;
 use crate::app_icons::AppIconCache;
@@ -60,29 +60,50 @@ pub(crate) struct TriggerRow {
 
 /// Deduplicates `sessions` into sorted [`DiscoveredApp`] entries, excluding system sounds.
 pub(crate) fn discover_apps(sessions: &[AudioSessionSnapshot]) -> Vec<DiscoveredApp> {
+    discover_apps_from_iter(sessions.iter().map(|s| SessionInput {
+        process_name: &s.process_name,
+        display_name: &s.display_name,
+        exe_path: s.exe_path.as_deref(),
+        is_active: s.state == SessionState::Active,
+        is_system_sounds: s.is_system_sounds,
+    }))
+}
+
+struct SessionInput<'a> {
+    process_name: &'a ProcessName,
+    display_name: &'a str,
+    exe_path: Option<&'a std::path::Path>,
+    is_active: bool,
+    is_system_sounds: bool,
+}
+
+fn discover_apps_from_iter<'a>(
+    sessions: impl IntoIterator<Item = SessionInput<'a>>,
+) -> Vec<DiscoveredApp> {
     let mut by_name: HashMap<ProcessName, DiscoveredApp> = HashMap::new();
 
     for session in sessions {
         if session.is_system_sounds {
             continue;
         }
-        let is_active = session.state == SessionState::Active;
         by_name
             .entry(session.process_name.clone())
             .and_modify(|entry| {
                 if entry.display_name.trim().is_empty() && !session.display_name.trim().is_empty() {
-                    entry.display_name.clone_from(&session.display_name);
+                    session.display_name.clone_into(&mut entry.display_name);
                 }
-                if entry.exe_path.is_none() && session.exe_path.is_some() {
-                    entry.exe_path.clone_from(&session.exe_path);
+                if entry.exe_path.is_none()
+                    && let Some(path) = session.exe_path
+                {
+                    entry.exe_path = Some(path.to_path_buf());
                 }
-                entry.has_active_session |= is_active;
+                entry.has_active_session |= session.is_active;
             })
             .or_insert_with(|| DiscoveredApp {
                 process_name: session.process_name.clone(),
-                display_name: session.display_name.clone(),
-                exe_path: session.exe_path.clone(),
-                has_active_session: is_active,
+                display_name: session.display_name.to_owned(),
+                exe_path: session.exe_path.map(std::path::Path::to_path_buf),
+                has_active_session: session.is_active,
             });
     }
 
@@ -258,7 +279,12 @@ fn view_status_hero<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
     };
     let reason_text = text(reason_str).size(TEXT_SM).style(theme::muted_text);
 
-    let volume_pct = (state.current_volume * 100.0).round();
+    let clamped_vol = if state.current_volume.is_finite() {
+        state.current_volume.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let volume_pct = (clamped_vol * 100.0).round() + 0.0;
     let volume_row = row![
         text("Target volume:")
             .size(TEXT_SM)
@@ -269,7 +295,7 @@ fn view_status_hero<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
             .style(theme::accent_text),
         Space::new().width(Length::Fill),
         button(text("Test Duck").font(FONT_UI_BOLD).size(TEXT_SM))
-            .padding([6, 14])
+            .padding([SP_2, SP_4])
             .style(theme::primary_button)
             .on_press(Message::TestDuck),
     ]
@@ -299,16 +325,16 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
         text_input("Process name, e.g. Spotify", state.target_input)
             .on_input(Message::TargetInputChanged)
             .on_submit(Message::TargetInputSubmitted)
-            .padding([6, 10])
+            .padding([SP_2, SP_3])
             .size(TEXT_BASE)
             .style(theme::app_text_input)
             .width(Length::Fill),
         button(text("Apply").size(TEXT_SM))
-            .padding([6, 10])
+            .padding([SP_2, SP_3])
             .style(theme::secondary_button)
             .on_press(Message::TargetInputSubmitted),
         button(text(picker_label).size(TEXT_SM))
-            .padding([6, 10])
+            .padding([SP_2, SP_3])
             .style(theme::secondary_button)
             .on_press(Message::ToggleTargetPicker),
     ]
@@ -341,7 +367,7 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
 
                 let item_btn = button(row_content)
                     .width(Length::Fill)
-                    .padding([5, 8])
+                    .padding([SP_1, SP_2])
                     .style(theme::dropdown_row_button)
                     .on_press(Message::PickTargetApp(app.process_name.clone()));
                 list = list.push(item_btn);
@@ -379,27 +405,37 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
         let mut list = column![].spacing(SP_1);
         for item in trigger_rows {
             let proc_name = item.process_name;
+            let cb_name = proc_name.clone();
             let check = checkbox(item.selected)
-                .on_toggle(move |_| Message::ToggleTrigger(proc_name.clone()))
+                .on_toggle(move |_| Message::ToggleTrigger(cb_name.clone()))
                 .size(16.0)
                 .style(theme::app_checkbox);
 
-            let mut item_row = row![check].spacing(SP_2).align_y(Alignment::Center);
+            let mut label_row = row![].spacing(SP_2).align_y(Alignment::Center);
             if let Some(handle) = item
                 .exe_path
                 .as_deref()
                 .and_then(|p| state.icon_cache.get(p))
             {
-                item_row = item_row.push(image(handle).width(16.0).height(16.0));
+                label_row = label_row.push(image(handle).width(16.0).height(16.0));
             }
-            item_row = item_row.push(text(item.label).size(TEXT_SM));
+            label_row = label_row.push(text(item.label).size(TEXT_SM));
 
-            list = list.push(container(item_row).padding([3, 6]));
+            let clickable_label = mouse_area(container(label_row).width(Length::Fill))
+                .on_press(Message::ToggleTrigger(proc_name))
+                .interaction(mouse::Interaction::Pointer);
+
+            let item_row = row![check, clickable_label]
+                .spacing(SP_2)
+                .align_y(Alignment::Center);
+
+            list = list.push(
+                container(item_row)
+                    .width(Length::Fill)
+                    .padding([SP_1, SP_2]),
+            );
         }
-        scrollable(list)
-            .height(Length::Fixed(128.0))
-            .style(theme::app_scrollable)
-            .into()
+        list.into()
     };
 
     container(checklist_content)
@@ -478,6 +514,7 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
             current_db,
             Message::SetThresholdDb,
         )
+        .on_release(Message::PersistSettings)
         .step(THRESHOLD_STEP_DB)
         .style(theme::app_slider);
 
@@ -514,6 +551,7 @@ fn view_loudness_section(settings: &AppSettings) -> Element<'_, Message> {
         duck_pct,
         Message::SetDuckPercent,
     )
+    .on_release(Message::PersistSettings)
     .step(1u8)
     .style(theme::app_slider);
 
@@ -539,15 +577,65 @@ fn view_loudness_section(settings: &AppSettings) -> Element<'_, Message> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use deskduck_core::{AppSettings, DuckState, ProcessName};
 
     use super::{
-        DiscoveredApp, build_trigger_rows, commit_target_input, duck_factor_to_percent,
-        percent_to_duck_factor, snap_threshold_db, status_dot_tone,
+        DiscoveredApp, SessionInput, build_trigger_rows, commit_target_input,
+        discover_apps_from_iter, duck_factor_to_percent, percent_to_duck_factor, snap_threshold_db,
+        status_dot_tone,
     };
     use crate::theme::StatusDotTone;
+
+    #[test]
+    fn discover_apps_filters_system_sounds_dedups_merges_and_sorts() {
+        let chrome = ProcessName::new("chrome").expect("valid");
+        let system = ProcessName::new("System").expect("valid");
+        let audacity = ProcessName::new("Audacity").expect("valid");
+        let chrome_path = Path::new("C:\\chrome.exe");
+
+        let apps = discover_apps_from_iter([
+            SessionInput {
+                process_name: &chrome,
+                display_name: "",
+                exe_path: None,
+                is_active: false,
+                is_system_sounds: false,
+            },
+            SessionInput {
+                process_name: &chrome,
+                display_name: "Google Chrome",
+                exe_path: Some(chrome_path),
+                is_active: true,
+                is_system_sounds: false,
+            },
+            SessionInput {
+                process_name: &system,
+                display_name: "System Sounds",
+                exe_path: None,
+                is_active: true,
+                is_system_sounds: true,
+            },
+            SessionInput {
+                process_name: &audacity,
+                display_name: "Audacity",
+                exe_path: None,
+                is_active: false,
+                is_system_sounds: false,
+            },
+        ]);
+        assert_eq!(apps.len(), 2, "system sounds excluded and chrome deduped");
+        assert_eq!(apps[0].process_name.as_str(), "Audacity");
+        assert_eq!(apps[0].label(), "Audacity");
+        assert_eq!(apps[1].process_name.as_str(), "chrome");
+        assert_eq!(apps[1].label(), "Google Chrome (chrome)");
+        assert_eq!(apps[1].exe_path.as_deref(), Some(chrome_path));
+        assert!(
+            apps[1].has_active_session,
+            "active state should OR across merged sessions"
+        );
+    }
 
     #[test]
     fn commit_target_input_normalizes_and_defaults_blank_to_spotify() {
