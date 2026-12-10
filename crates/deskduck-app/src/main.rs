@@ -110,7 +110,7 @@ fn main() -> ExitCode {
     .title(DeskDuckApp::title)
     .theme(DeskDuckApp::theme)
     .subscription(DeskDuckApp::subscription)
-    .font(theme::JOST_REGULAR)
+    .font(theme::JOST_MEDIUM)
     .font(theme::JOST_BOLD)
     .font(theme::IOSEVKA_REGULAR)
     .font(theme::IOSEVKA_BOLD)

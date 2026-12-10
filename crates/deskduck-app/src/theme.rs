@@ -8,25 +8,31 @@ use iced::widget::{
 };
 use iced::{Background, Border, Color, Font, Shadow, Theme, font};
 
-/// Embedded `Jost` Regular font bytes (UI/labels).
-pub(crate) const JOST_REGULAR: &[u8] = include_bytes!("../assets/fonts/Jost-Regular.ttf");
+/// Embedded `Jost` Medium font bytes (UI/labels — 500 weight for crisp grayscale AA).
+pub(crate) const JOST_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Jost-Medium.ttf");
 /// Embedded `Jost` Bold font bytes (headers/emphasis).
 pub(crate) const JOST_BOLD: &[u8] = include_bytes!("../assets/fonts/Jost-Bold.ttf");
-/// Embedded `Iosevka` Regular font bytes (numeric readouts/metrics).
+/// Embedded `Iosevka Extended` Regular font bytes (numeric readouts/metrics).
 pub(crate) const IOSEVKA_REGULAR: &[u8] = include_bytes!("../assets/fonts/Iosevka-Regular.ttf");
-/// Embedded `Iosevka` Bold font bytes (prominent numeric readouts).
+/// Embedded `Iosevka Extended` Bold font bytes (prominent numeric readouts).
 pub(crate) const IOSEVKA_BOLD: &[u8] = include_bytes!("../assets/fonts/Iosevka-Bold.ttf");
 
-/// Primary UI font (`Jost`).
-pub(crate) const FONT_UI: Font = Font::with_name("Jost");
-/// Bold UI font (`Jost` Bold).
+/// Primary UI font (`Jost` Medium 500).
+pub(crate) const FONT_UI: Font = Font {
+    weight: font::Weight::Medium,
+    ..Font::with_name("Jost")
+};
+/// Bold UI font (`Jost` Bold 700).
 pub(crate) const FONT_UI_BOLD: Font = Font {
     weight: font::Weight::Bold,
-    ..FONT_UI
+    ..Font::with_name("Jost")
 };
-/// Monospace numeric readout font (`Iosevka`).
-pub(crate) const FONT_MONO: Font = Font::with_name("Iosevka");
-/// Bold monospace numeric readout font (`Iosevka` Bold).
+/// Monospace numeric readout font (`Iosevka Extended`).
+pub(crate) const FONT_MONO: Font = Font {
+    stretch: font::Stretch::Expanded,
+    ..Font::with_name("Iosevka")
+};
+/// Bold monospace numeric readout font (`Iosevka Extended` Bold).
 pub(crate) const FONT_MONO_BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..FONT_MONO
@@ -38,10 +44,10 @@ pub(crate) const SP_2: f32 = 8.0;
 pub(crate) const SP_3: f32 = 12.0;
 pub(crate) const SP_4: f32 = 16.0;
 
-// Typography scale tokens (12px floor)
-pub(crate) const TEXT_XS: f32 = 12.0;
-pub(crate) const TEXT_SM: f32 = 13.0;
-pub(crate) const TEXT_BASE: f32 = 14.0;
+// Typography scale tokens (+1px on small sizes for Jost's lower x-height under grayscale AA)
+pub(crate) const TEXT_XS: f32 = 13.0;
+pub(crate) const TEXT_SM: f32 = 14.0;
+pub(crate) const TEXT_BASE: f32 = 15.0;
 pub(crate) const TEXT_XL: f32 = 22.0;
 pub(crate) const TEXT_TITLE: f32 = 26.0;
 
