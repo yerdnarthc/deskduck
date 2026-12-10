@@ -5,6 +5,7 @@
 //! cargo run -p deskduck-audio --example monitor -- --target Spotify --trigger Discord
 //! ```
 
+use std::collections::HashMap;
 use std::env;
 use std::process::ExitCode;
 use std::sync::{Condvar, Mutex, OnceLock};
@@ -205,8 +206,9 @@ fn main() -> ExitCode {
         let _ = service.test_duck();
     }
 
+    let mut session_names: HashMap<String, String> = HashMap::new();
     while let Ok(event) = events.recv() {
-        print_event(event);
+        print_event(event, &mut session_names);
     }
 
     service.shutdown();
@@ -221,7 +223,7 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn print_event(event: AudioEvent) {
+fn print_event(event: AudioEvent, session_names: &mut HashMap<String, String>) {
     match event {
         AudioEvent::StateChanged {
             state,
@@ -240,11 +242,13 @@ fn print_event(event: AudioEvent) {
             device_name,
             sessions,
         } => {
+            session_names.clear();
             println!(
                 "[sessions] device='{device_name}' ({} tracked)",
                 sessions.len()
             );
             for s in &sessions {
+                session_names.insert(s.session_id.clone(), s.process_name.as_str().to_owned());
                 println!(
                     "  - {:<20} pid={:<6} state={:<8} peak={:>5.1} dB",
                     s.process_name.as_str(),
@@ -259,8 +263,11 @@ fn print_event(event: AudioEvent) {
                 .iter()
                 .filter(|(_, db)| *db > -59.5)
                 .map(|(id, db)| {
-                    let short = id.rsplit('\\').next().unwrap_or(id.as_str());
-                    format!("{short}={db:.1}dB")
+                    let label = session_names.get(id).map_or_else(
+                        || id.rsplit('\\').next().unwrap_or(id.as_str()),
+                        String::as_str,
+                    );
+                    format!("{label}={db:.1}dB")
                 })
                 .collect();
             if !summary.is_empty() {
