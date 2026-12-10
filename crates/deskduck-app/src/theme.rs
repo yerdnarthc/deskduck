@@ -6,7 +6,7 @@ use iced::theme::Palette;
 use iced::widget::{
     button, checkbox, container, radio, scrollable, slider, text, text_input, toggler,
 };
-use iced::{Background, Border, Color, Font, Shadow, Theme, Vector, font};
+use iced::{Background, Border, Color, Font, Shadow, Theme, font};
 
 /// Embedded `Jost` Regular font bytes (UI/labels).
 pub(crate) const JOST_REGULAR: &[u8] = include_bytes!("../assets/fonts/Jost-Regular.ttf");
@@ -106,17 +106,14 @@ pub(crate) fn header_bar_container(_theme: &Theme) -> container::Style {
 }
 
 pub(crate) fn hero_container(_theme: &Theme) -> container::Style {
+    // Keep Shadow::default() (transparent): iced_tiny_skia 0.14.1 draws shadows
+    // without a clip_mask, causing unclipped darkening on scroll and partial repaints.
     container::Style {
         background: Some(Background::Color(SURFACE)),
         border: Border {
             color: BORDER_COLOR,
             width: 1.0,
             radius: Radius::new(8.0),
-        },
-        shadow: Shadow {
-            color: Color::from_rgba(0.0, 0.0, 0.0, 0.25),
-            offset: Vector::new(0.0, 2.0),
-            blur_radius: 8.0,
         },
         ..container::Style::default()
     }
