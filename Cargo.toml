@@ -22,7 +22,7 @@ thiserror = "2"
 crossbeam-channel = "0.5"
 windows = "0.62"
 windows-core = "0.62"
-iced = { version = "0.14", default-features = false, features = ["tiny-skia", "crisp", "thread-pool"] }
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "crisp", "thread-pool", "image-without-codecs"] }
 tray-icon = { version = "0.28", default-features = false }
 png = "0.18"
 

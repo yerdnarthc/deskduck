@@ -1,10 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod app_icons;
+mod controls;
 mod dark_mode;
 mod session_end;
 mod shutdown;
 mod single_instance;
+mod theme;
 mod tray;
 
 use std::process::ExitCode;
@@ -105,7 +108,13 @@ fn main() -> ExitCode {
         DeskDuckApp::view,
     )
     .title(DeskDuckApp::title)
+    .theme(DeskDuckApp::theme)
     .subscription(DeskDuckApp::subscription)
+    .font(theme::JOST_REGULAR)
+    .font(theme::JOST_BOLD)
+    .font(theme::IOSEVKA_REGULAR)
+    .font(theme::IOSEVKA_BOLD)
+    .default_font(theme::FONT_UI)
     .run();
 
     TrayIconEvent::set_event_handler(None::<fn(TrayIconEvent)>);

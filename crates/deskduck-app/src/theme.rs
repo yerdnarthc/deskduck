@@ -1,0 +1,444 @@
+//! Gruvbox Dark theme, `#FAAC43` amber accent, bundled `Jost` & `Iosevka`
+//! typography, spacing tokens, and stateful widget style functions.
+
+use iced::border::Radius;
+use iced::theme::Palette;
+use iced::widget::{
+    button, checkbox, container, radio, scrollable, slider, text, text_input, toggler,
+};
+use iced::{Background, Border, Color, Font, Shadow, Theme, Vector, font};
+
+/// Embedded `Jost` Regular font bytes (UI/labels).
+pub(crate) const JOST_REGULAR: &[u8] = include_bytes!("../assets/fonts/Jost-Regular.ttf");
+/// Embedded `Jost` Bold font bytes (headers/emphasis).
+pub(crate) const JOST_BOLD: &[u8] = include_bytes!("../assets/fonts/Jost-Bold.ttf");
+/// Embedded `Iosevka` Regular font bytes (numeric readouts/metrics).
+pub(crate) const IOSEVKA_REGULAR: &[u8] = include_bytes!("../assets/fonts/Iosevka-Regular.ttf");
+/// Embedded `Iosevka` Bold font bytes (prominent numeric readouts).
+pub(crate) const IOSEVKA_BOLD: &[u8] = include_bytes!("../assets/fonts/Iosevka-Bold.ttf");
+
+/// Primary UI font (`Jost`).
+pub(crate) const FONT_UI: Font = Font::with_name("Jost");
+/// Bold UI font (`Jost` Bold).
+pub(crate) const FONT_UI_BOLD: Font = Font {
+    weight: font::Weight::Bold,
+    ..FONT_UI
+};
+/// Monospace numeric readout font (`Iosevka Charon Mono`).
+pub(crate) const FONT_MONO: Font = Font::with_name("Iosevka Charon Mono");
+/// Bold monospace numeric readout font (`Iosevka Charon Mono` Bold).
+pub(crate) const FONT_MONO_BOLD: Font = Font {
+    weight: font::Weight::Bold,
+    ..FONT_MONO
+};
+
+// Spacing scale tokens
+pub(crate) const SP_1: f32 = 4.0;
+pub(crate) const SP_2: f32 = 8.0;
+pub(crate) const SP_3: f32 = 12.0;
+pub(crate) const SP_4: f32 = 16.0;
+
+// Typography scale tokens (12px floor)
+pub(crate) const TEXT_XS: f32 = 12.0;
+pub(crate) const TEXT_SM: f32 = 13.0;
+pub(crate) const TEXT_BASE: f32 = 14.0;
+pub(crate) const TEXT_XL: f32 = 22.0;
+pub(crate) const TEXT_TITLE: f32 = 26.0;
+
+// Gruvbox Dark palette + #FAAC43 amber accent
+pub(crate) const BG_HARD: Color = iced::color!(0x001D_2021);
+pub(crate) const BG_BASE: Color = iced::color!(0x0028_2828);
+pub(crate) const SURFACE: Color = iced::color!(0x003C_3836);
+pub(crate) const SURFACE_RAISED: Color = iced::color!(0x0050_4945);
+pub(crate) const BORDER_COLOR: Color = iced::color!(0x0066_5C54);
+pub(crate) const TEXT_PRIMARY: Color = iced::color!(0x00EB_DBB2);
+pub(crate) const TEXT_MUTED: Color = iced::color!(0x00A8_9984);
+pub(crate) const TEXT_FAINT: Color = iced::color!(0x007C_6F64);
+pub(crate) const ACCENT: Color = iced::color!(0x00FA_AC43);
+pub(crate) const ACCENT_HOVER: Color = iced::color!(0x00FA_BD2F);
+pub(crate) const ACCENT_PRESSED: Color = iced::color!(0x00D7_9921);
+pub(crate) const DANGER: Color = iced::color!(0x00FB_4934);
+pub(crate) const SUCCESS: Color = iced::color!(0x00B8_BB26);
+
+/// Whether a tab button represents the currently active tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TabHighlight {
+    Active,
+    Inactive,
+}
+
+/// Visual tone for the Status Hero indicator dot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StatusDotTone {
+    /// Ducking / Ducked / Holding / Releasing — amber accent.
+    Active,
+    /// Normal idle — primary cream text color.
+    Normal,
+    /// Disabled — muted border tone.
+    Disabled,
+}
+
+/// Builds the custom `DeskDuck` Gruvbox Dark `iced::Theme`.
+pub(crate) fn gruvbox_theme() -> Theme {
+    Theme::custom(
+        "DeskDuck Gruvbox Dark".to_owned(),
+        Palette {
+            background: BG_BASE,
+            text: TEXT_PRIMARY,
+            primary: ACCENT,
+            success: SUCCESS,
+            warning: ACCENT,
+            danger: DANGER,
+        },
+    )
+}
+
+pub(crate) fn header_bar_container(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(BG_HARD)),
+        border: Border {
+            color: SURFACE,
+            width: 1.0,
+            radius: Radius::new(0.0),
+        },
+        ..container::Style::default()
+    }
+}
+
+pub(crate) fn hero_container(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(SURFACE)),
+        border: Border {
+            color: BORDER_COLOR,
+            width: 1.0,
+            radius: Radius::new(8.0),
+        },
+        shadow: Shadow {
+            color: Color::from_rgba(0.0, 0.0, 0.0, 0.25),
+            offset: Vector::new(0.0, 2.0),
+            blur_radius: 8.0,
+        },
+        ..container::Style::default()
+    }
+}
+
+pub(crate) fn card_container(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(SURFACE)),
+        border: Border {
+            color: SURFACE_RAISED,
+            width: 1.0,
+            radius: Radius::new(8.0),
+        },
+        ..container::Style::default()
+    }
+}
+
+pub(crate) fn list_box_container(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(BG_HARD)),
+        border: Border {
+            color: SURFACE_RAISED,
+            width: 1.0,
+            radius: Radius::new(6.0),
+        },
+        ..container::Style::default()
+    }
+}
+
+pub(crate) fn status_dot_style(tone: StatusDotTone) -> impl Fn(&Theme) -> container::Style {
+    let color = match tone {
+        StatusDotTone::Active => ACCENT,
+        StatusDotTone::Normal => TEXT_PRIMARY,
+        StatusDotTone::Disabled => BORDER_COLOR,
+    };
+    move |_theme: &Theme| container::Style {
+        background: Some(Background::Color(color)),
+        border: Border {
+            color: Color::TRANSPARENT,
+            width: 0.0,
+            radius: Radius::new(999.0),
+        },
+        ..container::Style::default()
+    }
+}
+
+pub(crate) fn muted_text(_theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(TEXT_MUTED),
+    }
+}
+
+pub(crate) fn accent_text(_theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(ACCENT),
+    }
+}
+
+pub(crate) fn section_header_text(_theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(TEXT_MUTED),
+    }
+}
+
+pub(crate) fn tab_button(
+    highlight: TabHighlight,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme: &Theme, status: button::Status| {
+        let (bg, text_color, border_color) = match (highlight, status) {
+            (TabHighlight::Active, button::Status::Pressed) => {
+                (ACCENT_PRESSED, BG_HARD, ACCENT_PRESSED)
+            }
+            (TabHighlight::Active, button::Status::Hovered) => {
+                (ACCENT_HOVER, BG_HARD, ACCENT_HOVER)
+            }
+            (TabHighlight::Active, button::Status::Disabled) => {
+                (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR)
+            }
+            (TabHighlight::Active, button::Status::Active) => (ACCENT, BG_HARD, ACCENT),
+            (TabHighlight::Inactive, button::Status::Hovered) => {
+                (SURFACE_RAISED, TEXT_PRIMARY, BORDER_COLOR)
+            }
+            (TabHighlight::Inactive, button::Status::Pressed) => {
+                (SURFACE, TEXT_PRIMARY, BORDER_COLOR)
+            }
+            (TabHighlight::Inactive, button::Status::Disabled) => (BG_HARD, TEXT_FAINT, SURFACE),
+            (TabHighlight::Inactive, button::Status::Active) => {
+                (SURFACE, TEXT_MUTED, SURFACE_RAISED)
+            }
+        };
+        button::Style {
+            background: Some(Background::Color(bg)),
+            text_color,
+            border: Border {
+                color: border_color,
+                width: 1.0,
+                radius: Radius::new(6.0),
+            },
+            shadow: Shadow::default(),
+            snap: true,
+        }
+    }
+}
+
+pub(crate) fn primary_button(_theme: &Theme, status: button::Status) -> button::Style {
+    let (bg, text_color, border_color) = match status {
+        button::Status::Active => (ACCENT, BG_HARD, ACCENT),
+        button::Status::Hovered => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),
+        button::Status::Pressed => (ACCENT_PRESSED, BG_HARD, ACCENT_PRESSED),
+        button::Status::Disabled => (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR),
+    };
+    button::Style {
+        background: Some(Background::Color(bg)),
+        text_color,
+        border: Border {
+            color: border_color,
+            width: 1.0,
+            radius: Radius::new(6.0),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub(crate) fn secondary_button(_theme: &Theme, status: button::Status) -> button::Style {
+    let (bg, text_color, border_color) = match status {
+        button::Status::Active => (SURFACE_RAISED, TEXT_PRIMARY, BORDER_COLOR),
+        button::Status::Hovered => (BORDER_COLOR, TEXT_PRIMARY, ACCENT),
+        button::Status::Pressed => (SURFACE, TEXT_PRIMARY, BORDER_COLOR),
+        button::Status::Disabled => (SURFACE, TEXT_FAINT, SURFACE_RAISED),
+    };
+    button::Style {
+        background: Some(Background::Color(bg)),
+        text_color,
+        border: Border {
+            color: border_color,
+            width: 1.0,
+            radius: Radius::new(6.0),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub(crate) fn dropdown_row_button(_theme: &Theme, status: button::Status) -> button::Style {
+    let (bg, text_color) = match status {
+        button::Status::Active => (Color::TRANSPARENT, TEXT_PRIMARY),
+        button::Status::Hovered => (SURFACE_RAISED, TEXT_PRIMARY),
+        button::Status::Pressed => (BORDER_COLOR, TEXT_PRIMARY),
+        button::Status::Disabled => (Color::TRANSPARENT, TEXT_FAINT),
+    };
+    button::Style {
+        background: Some(Background::Color(bg)),
+        text_color,
+        border: Border {
+            color: Color::TRANSPARENT,
+            width: 0.0,
+            radius: Radius::new(4.0),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub(crate) fn power_toggler(_theme: &Theme, status: toggler::Status) -> toggler::Style {
+    let (background, foreground, border_color) = match status {
+        toggler::Status::Active { is_toggled: true } => (ACCENT, BG_HARD, ACCENT),
+        toggler::Status::Hovered { is_toggled: true } => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),
+        toggler::Status::Active { is_toggled: false } => (BG_HARD, TEXT_MUTED, BORDER_COLOR),
+        toggler::Status::Hovered { is_toggled: false } => (SURFACE_RAISED, TEXT_PRIMARY, ACCENT),
+        toggler::Status::Disabled { is_toggled: true } => {
+            (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR)
+        }
+        toggler::Status::Disabled { is_toggled: false } => (BG_HARD, TEXT_FAINT, SURFACE_RAISED),
+    };
+    toggler::Style {
+        background: Background::Color(background),
+        background_border_width: 1.0,
+        background_border_color: border_color,
+        foreground: Background::Color(foreground),
+        foreground_border_width: 0.0,
+        foreground_border_color: Color::TRANSPARENT,
+        border_radius: Some(Radius::new(999.0)),
+        padding_ratio: 0.12,
+        text_color: Some(TEXT_PRIMARY),
+    }
+}
+
+pub(crate) fn app_text_input(_theme: &Theme, status: text_input::Status) -> text_input::Style {
+    let (bg, border_color, value) = match status {
+        text_input::Status::Active => (BG_HARD, BORDER_COLOR, TEXT_PRIMARY),
+        text_input::Status::Hovered => (BG_HARD, TEXT_MUTED, TEXT_PRIMARY),
+        text_input::Status::Focused { .. } => (BG_HARD, ACCENT, TEXT_PRIMARY),
+        text_input::Status::Disabled => (SURFACE, SURFACE_RAISED, TEXT_FAINT),
+    };
+    text_input::Style {
+        background: Background::Color(bg),
+        border: Border {
+            color: border_color,
+            width: 1.0,
+            radius: Radius::new(6.0),
+        },
+        icon: TEXT_MUTED,
+        placeholder: TEXT_FAINT,
+        value,
+        selection: iced::color!(0x00FA_AC43, 0.35),
+    }
+}
+
+pub(crate) fn app_checkbox(_theme: &Theme, status: checkbox::Status) -> checkbox::Style {
+    let (bg, icon_color, border_color, text_color) = match status {
+        checkbox::Status::Active { is_checked: true } => (ACCENT, BG_HARD, ACCENT, TEXT_PRIMARY),
+        checkbox::Status::Hovered { is_checked: true } => {
+            (ACCENT_HOVER, BG_HARD, ACCENT_HOVER, TEXT_PRIMARY)
+        }
+        checkbox::Status::Active { is_checked: false } => {
+            (BG_BASE, TEXT_PRIMARY, BORDER_COLOR, TEXT_PRIMARY)
+        }
+        checkbox::Status::Hovered { is_checked: false } => {
+            (SURFACE_RAISED, TEXT_PRIMARY, ACCENT, TEXT_PRIMARY)
+        }
+        checkbox::Status::Disabled { is_checked: true } => {
+            (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR, TEXT_FAINT)
+        }
+        checkbox::Status::Disabled { is_checked: false } => {
+            (BG_BASE, TEXT_FAINT, SURFACE_RAISED, TEXT_FAINT)
+        }
+    };
+    checkbox::Style {
+        background: Background::Color(bg),
+        icon_color,
+        border: Border {
+            color: border_color,
+            width: 1.0,
+            radius: Radius::new(4.0),
+        },
+        text_color: Some(text_color),
+    }
+}
+
+pub(crate) fn app_radio(_theme: &Theme, status: radio::Status) -> radio::Style {
+    let (bg, dot_color, border_color) = match status {
+        radio::Status::Active { is_selected: true } => (BG_HARD, ACCENT, ACCENT),
+        radio::Status::Hovered { is_selected: true } => {
+            (SURFACE_RAISED, ACCENT_HOVER, ACCENT_HOVER)
+        }
+        radio::Status::Active { is_selected: false } => (BG_HARD, Color::TRANSPARENT, BORDER_COLOR),
+        radio::Status::Hovered { is_selected: false } => (SURFACE_RAISED, TEXT_FAINT, ACCENT),
+    };
+    radio::Style {
+        background: Background::Color(bg),
+        dot_color,
+        border_width: 1.5,
+        border_color,
+        text_color: Some(TEXT_PRIMARY),
+    }
+}
+
+pub(crate) fn app_slider(_theme: &Theme, status: slider::Status) -> slider::Style {
+    let (fill_color, handle_bg, handle_border) = match status {
+        slider::Status::Active => (ACCENT, TEXT_PRIMARY, ACCENT),
+        slider::Status::Hovered => (ACCENT_HOVER, TEXT_PRIMARY, ACCENT_HOVER),
+        slider::Status::Dragged => (ACCENT_PRESSED, ACCENT, TEXT_PRIMARY),
+    };
+    slider::Style {
+        rail: slider::Rail {
+            backgrounds: (
+                Background::Color(fill_color),
+                Background::Color(SURFACE_RAISED),
+            ),
+            width: 4.0,
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: Radius::new(2.0),
+            },
+        },
+        handle: slider::Handle {
+            shape: slider::HandleShape::Circle { radius: 7.5 },
+            background: Background::Color(handle_bg),
+            border_width: 2.0,
+            border_color: handle_border,
+        },
+    }
+}
+
+pub(crate) fn app_scrollable(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
+    let scroller_color = match status {
+        scrollable::Status::Active { .. } => SURFACE_RAISED,
+        scrollable::Status::Hovered { .. } => BORDER_COLOR,
+        scrollable::Status::Dragged { .. } => ACCENT,
+    };
+    let rail = scrollable::Rail {
+        background: Some(Background::Color(BG_HARD)),
+        border: Border {
+            color: Color::TRANSPARENT,
+            width: 0.0,
+            radius: Radius::new(4.0),
+        },
+        scroller: scrollable::Scroller {
+            background: Background::Color(scroller_color),
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: Radius::new(4.0),
+            },
+        },
+    };
+    scrollable::Style {
+        container: container::Style::default(),
+        vertical_rail: rail,
+        horizontal_rail: rail,
+        gap: None,
+        auto_scroll: scrollable::AutoScroll {
+            background: Background::Color(SURFACE),
+            border: Border {
+                color: BORDER_COLOR,
+                width: 1.0,
+                radius: Radius::new(4.0),
+            },
+            shadow: Shadow::default(),
+            icon: theme.extended_palette().background.base.text,
+        },
+    }
+}
