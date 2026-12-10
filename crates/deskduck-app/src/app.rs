@@ -11,7 +11,7 @@ use iced::futures::Stream;
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::futures::stream;
 use iced::keyboard::{self, Key, Modifiers, key::Named};
-use iced::widget::{Space, button, column, container, image, operation, row, text};
+use iced::widget::{Space, button, column, container, image, operation, row, text, tooltip};
 use iced::window::raw_window_handle::RawWindowHandle;
 use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, window};
 use windows::Win32::Foundation::HWND;
@@ -354,12 +354,20 @@ impl DeskDuckApp {
         let sessions_label = format!("Sessions ({})", self.sessions.len());
         let log_label = format!("Log ({})", self.log_lines.len());
 
+        let help_tab = tooltip(
+            tab_button("?".to_owned(), Tab::Help, self.active_tab),
+            container(text("Help — how to use DeskDuck").size(TEXT_XS))
+                .padding([4, 8])
+                .style(theme::card_container),
+            tooltip::Position::Bottom,
+        );
+
         let tabs = row![
             tab_button("Controls".to_owned(), Tab::Controls, self.active_tab),
             tab_button(sessions_label, Tab::Sessions, self.active_tab),
             tab_button(log_label, Tab::Log, self.active_tab),
             Space::new().width(Length::Fill),
-            tab_button("?".to_owned(), Tab::Help, self.active_tab),
+            help_tab,
         ]
         .spacing(SP_2)
         .align_y(Alignment::Center);

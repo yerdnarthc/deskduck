@@ -108,7 +108,7 @@ pub(crate) fn build_trigger_rows(
         .collect();
     let configured: HashSet<&ProcessName> = settings.trigger_processes.iter().collect();
 
-    let mut seen: HashSet<ProcessName> = HashSet::new();
+    let mut seen: HashSet<&ProcessName> = HashSet::new();
     let mut names: Vec<ProcessName> = Vec::new();
 
     for name in settings
@@ -119,7 +119,7 @@ pub(crate) fn build_trigger_rows(
         if name == &settings.target_process_name {
             continue;
         }
-        if seen.insert(name.clone()) {
+        if seen.insert(name) {
             names.push(name.clone());
         }
     }
@@ -346,16 +346,12 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
                     .on_press(Message::PickTargetApp(app.process_name.clone()));
                 list = list.push(item_btn);
             }
-            scrollable(list)
-                .height(Length::Shrink)
-                .style(theme::app_scrollable)
-                .into()
+            list.into()
         };
 
         col = col.push(
             container(picker_content)
                 .width(Length::Fill)
-                .max_height(140.0)
                 .padding(SP_1)
                 .style(theme::list_box_container),
         );
@@ -382,7 +378,7 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
     } else {
         let mut list = column![].spacing(SP_1);
         for item in trigger_rows {
-            let proc_name = item.process_name.clone();
+            let proc_name = item.process_name;
             let check = checkbox(item.selected)
                 .on_toggle(move |_| Message::ToggleTrigger(proc_name.clone()))
                 .size(16.0)
