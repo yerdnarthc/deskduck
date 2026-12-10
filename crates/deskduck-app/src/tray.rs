@@ -1,0 +1,436 @@
+//! Native Windows system tray icon, dark context menu, live tooltip, and
+//! one-time hide-to-tray notification balloon.
+
+use std::io::Cursor;
+use std::mem::size_of;
+use std::path::Path;
+
+use deskduck_core::DuckState;
+use tray_icon::menu::{CheckMenuItem, Menu, MenuId, MenuItem, PredefinedMenuItem};
+use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Shell::{
+    NIF_GUID, NIF_INFO, NIIF_INFO, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
+};
+use windows::core::GUID;
+
+/// Win32 tray tooltip cap (matching `v1.0.1-beta` `TrayManager.cs`).
+pub(crate) const MAX_TOOLTIP_UTF16: usize = 63;
+
+const MENU_OPEN_ID: &str = "open";
+const MENU_ENABLED_ID: &str = "enabled";
+const MENU_TEST_DUCK_ID: &str = "test_duck";
+const MENU_SESSIONS_ID: &str = "sessions";
+const MENU_LOG_ID: &str = "log";
+const MENU_HELP_ID: &str = "help";
+const MENU_EXIT_ID: &str = "exit";
+
+const BALLOON_TITLE: &str = "DeskDuck keeps running";
+const BALLOON_BODY: &str = "Right-click the tray icon to bring DeskDuck back or exit.";
+
+static EMBEDDED_ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
+
+/// Explicit enabled state (avoids bare `bool` function parameters).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EnabledState {
+    Enabled,
+    Disabled,
+}
+
+impl From<bool> for EnabledState {
+    fn from(enabled: bool) -> Self {
+        if enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled
+        }
+    }
+}
+
+/// Main window tabs reachable from both the top tab strip and the tray menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tab {
+    Controls,
+    Sessions,
+    Log,
+    Help,
+}
+
+/// Actions dispatched when a tray menu item is activated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TrayAction {
+    Open,
+    ToggleEnabled,
+    TestDuck,
+    ShowTab(Tab),
+    Exit,
+}
+
+/// Maps a `muda` [`MenuId`] to a [`TrayAction`].
+pub(crate) fn parse_menu_action(id: &MenuId) -> Option<TrayAction> {
+    match id.0.as_str() {
+        MENU_OPEN_ID => Some(TrayAction::Open),
+        MENU_ENABLED_ID => Some(TrayAction::ToggleEnabled),
+        MENU_TEST_DUCK_ID => Some(TrayAction::TestDuck),
+        MENU_SESSIONS_ID => Some(TrayAction::ShowTab(Tab::Sessions)),
+        MENU_LOG_ID => Some(TrayAction::ShowTab(Tab::Log)),
+        MENU_HELP_ID => Some(TrayAction::ShowTab(Tab::Help)),
+        MENU_EXIT_ID => Some(TrayAction::Exit),
+        _ => None,
+    }
+}
+
+/// Returns the uppercase status label matching `v1.0.1-beta` (`MainViewModel.StatusText`).
+pub(crate) const fn status_label(state: DuckState) -> &'static str {
+    match state {
+        DuckState::Normal => "NORMAL",
+        DuckState::Ducking => "DUCKING",
+        DuckState::Ducked => "DUCKED",
+        DuckState::Holding => "HOLDING",
+        DuckState::Releasing => "RELEASING",
+        DuckState::Disabled => "DISABLED",
+    }
+}
+
+/// Formats the tray tooltip (`"DeskDuck — STATUS — reason"`) and truncates safely
+/// so its UTF-16 length never exceeds [`MAX_TOOLTIP_UTF16`] (63 code units).
+pub(crate) fn format_tray_tooltip(state: DuckState, reason: &str) -> String {
+    let trimmed = reason.trim();
+    let full = if trimmed.is_empty() {
+        format!("DeskDuck \u{2014} {}", status_label(state))
+    } else {
+        format!(
+            "DeskDuck \u{2014} {} \u{2014} {trimmed}",
+            status_label(state)
+        )
+    };
+
+    truncate_utf16(&full, MAX_TOOLTIP_UTF16)
+}
+
+fn truncate_utf16(input: &str, max_units: usize) -> String {
+    let mut out = String::new();
+    let mut units = 0usize;
+    for ch in input.chars() {
+        let ch_units = ch.len_utf16();
+        if units + ch_units > max_units {
+            break;
+        }
+        out.push(ch);
+        units += ch_units;
+    }
+    out
+}
+
+/// Computes a deterministic 128-bit tray GUID scoped to the executable path so
+/// debug and release builds do not collide in Windows Shell's GUID cache.
+pub(crate) fn tray_guid_for_path(path: &Path) -> u128 {
+    let normalized = path.to_string_lossy().to_ascii_lowercase();
+    let hi = fnv1a_64(
+        0xcbf2_9ce4_8422_2325,
+        b"deskduck.tray.hi:",
+        normalized.as_bytes(),
+    );
+    let lo = fnv1a_64(
+        0x8422_2325_cbf2_9ce4,
+        b"deskduck.tray.lo:",
+        normalized.as_bytes(),
+    );
+    (u128::from(hi) << 64) | u128::from(lo)
+}
+
+fn fnv1a_64(seed: u64, prefix: &[u8], data: &[u8]) -> u64 {
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let mut hash = seed;
+    for &byte in prefix.iter().chain(data.iter()) {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(PRIME);
+    }
+    hash
+}
+
+fn current_exe_tray_guid() -> u128 {
+    let path = std::env::current_exe().unwrap_or_else(|_| Path::new("deskduck.exe").to_path_buf());
+    tray_guid_for_path(&path)
+}
+
+/// Decodes the embedded `DeskDuck` logo PNG into RGBA8 `(bytes, width, height)`,
+/// falling back to a 16x16 `#FAAC43` amber square on any decode error.
+pub(crate) fn decode_embedded_icon() -> (Vec<u8>, u32, u32) {
+    decode_png_rgba(EMBEDDED_ICON_PNG).unwrap_or_else(fallback_amber_icon)
+}
+
+fn decode_png_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().ok()?;
+    let buffer_size = reader.output_buffer_size()?;
+    let mut raw = vec![0u8; buffer_size];
+    let info = reader.next_frame(&mut raw).ok()?;
+    let frame = &raw[..info.buffer_size()];
+
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => frame.to_vec(),
+        png::ColorType::Rgb => {
+            let mut out = Vec::with_capacity((frame.len() / 3) * 4);
+            for px in frame.as_chunks::<3>().0 {
+                out.extend_from_slice(&[px[0], px[1], px[2], 255]);
+            }
+            out
+        }
+        png::ColorType::GrayscaleAlpha => {
+            let mut out = Vec::with_capacity((frame.len() / 2) * 4);
+            for px in frame.as_chunks::<2>().0 {
+                out.extend_from_slice(&[px[0], px[0], px[0], px[1]]);
+            }
+            out
+        }
+        png::ColorType::Grayscale => {
+            let mut out = Vec::with_capacity(frame.len() * 4);
+            for &g in frame {
+                out.extend_from_slice(&[g, g, g, 255]);
+            }
+            out
+        }
+        png::ColorType::Indexed => return None,
+    };
+
+    Some((rgba, info.width, info.height))
+}
+
+fn fallback_amber_icon() -> (Vec<u8>, u32, u32) {
+    const SIZE: u32 = 16;
+    const PIXELS: usize = 16 * 16;
+    let mut rgba = Vec::with_capacity(PIXELS * 4);
+    for _ in 0..PIXELS {
+        rgba.extend_from_slice(&[0xFA, 0xAC, 0x43, 0xFF]);
+    }
+    (rgba, SIZE, SIZE)
+}
+
+/// Owns the live Windows notification-area icon and its context menu.
+///
+/// Dropping `TrayController` removes the tray icon immediately with no ghost icon.
+pub(crate) struct TrayController {
+    tray: TrayIcon,
+    enabled_item: CheckMenuItem,
+    guid: u128,
+    session_hwnd: HWND,
+    balloon_shown: bool,
+}
+
+impl std::fmt::Debug for TrayController {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TrayController")
+            .field("balloon_shown", &self.balloon_shown)
+            .finish_non_exhaustive()
+    }
+}
+
+impl TrayController {
+    pub(crate) fn new(
+        initial_enabled: EnabledState,
+        initial_state: DuckState,
+        initial_reason: &str,
+        icon_rgba: &(Vec<u8>, u32, u32),
+        session_hwnd: HWND,
+    ) -> Result<Self, tray_icon::Error> {
+        let menu = Menu::new();
+        let open_item = MenuItem::with_id(MENU_OPEN_ID, "Open DeskDuck", true, None);
+        let enabled_item = CheckMenuItem::with_id(
+            MENU_ENABLED_ID,
+            "Enabled",
+            true,
+            initial_enabled == EnabledState::Enabled,
+            None,
+        );
+        let test_duck_item = MenuItem::with_id(MENU_TEST_DUCK_ID, "Test Duck", true, None);
+        let sessions_item = MenuItem::with_id(MENU_SESSIONS_ID, "Sessions", true, None);
+        let log_item = MenuItem::with_id(MENU_LOG_ID, "Log", true, None);
+        let help_item = MenuItem::with_id(MENU_HELP_ID, "Help", true, None);
+        let exit_item = MenuItem::with_id(MENU_EXIT_ID, "Exit DeskDuck", true, None);
+
+        let sep1 = PredefinedMenuItem::separator();
+        let sep2 = PredefinedMenuItem::separator();
+        let sep3 = PredefinedMenuItem::separator();
+
+        let _ = menu.append_items(&[
+            &open_item,
+            &sep1,
+            &enabled_item,
+            &test_duck_item,
+            &sep2,
+            &sessions_item,
+            &log_item,
+            &help_item,
+            &sep3,
+            &exit_item,
+        ]);
+
+        let icon =
+            Icon::from_rgba(icon_rgba.0.clone(), icon_rgba.1, icon_rgba.2).unwrap_or_else(|_| {
+                let (fallback, w, h) = fallback_amber_icon();
+                Icon::from_rgba(fallback, w, h).unwrap_or_else(|_| unreachable!())
+            });
+
+        let guid = current_exe_tray_guid();
+        let tooltip = format_tray_tooltip(initial_state, initial_reason);
+
+        let tray = TrayIconBuilder::new()
+            .with_guid(guid)
+            .with_menu(Box::new(menu))
+            .with_menu_on_left_click(false)
+            .with_icon(icon)
+            .with_tooltip(tooltip)
+            .build()?;
+
+        Ok(Self {
+            tray,
+            enabled_item,
+            guid,
+            session_hwnd,
+            balloon_shown: false,
+        })
+    }
+
+    pub(crate) fn update_tooltip(&self, state: DuckState, reason: &str) {
+        let tooltip = format_tray_tooltip(state, reason);
+        let _ = self.tray.set_tooltip(Some(tooltip));
+    }
+
+    pub(crate) fn set_enabled(&self, enabled: EnabledState) {
+        self.enabled_item
+            .set_checked(enabled == EnabledState::Enabled);
+    }
+
+    /// Displays the one-time hide-to-tray notification balloon the first time
+    /// the main window closes to the tray.
+    pub(crate) fn notify_hidden_to_tray(&mut self) {
+        if self.balloon_shown {
+            return;
+        }
+        self.balloon_shown = true;
+
+        let Ok(cb_size) = u32::try_from(size_of::<NOTIFYICONDATAW>()) else {
+            return;
+        };
+
+        let mut nid = NOTIFYICONDATAW {
+            cbSize: cb_size,
+            hWnd: self.session_hwnd,
+            uFlags: NIF_GUID | NIF_INFO,
+            guidItem: GUID::from_u128(self.guid),
+            dwInfoFlags: NIIF_INFO,
+            ..Default::default()
+        };
+
+        write_utf16_fixed(&mut nid.szInfoTitle, BALLOON_TITLE);
+        write_utf16_fixed(&mut nid.szInfo, BALLOON_BODY);
+
+        // SAFETY: `nid` is a properly sized `NOTIFYICONDATAW` with null-terminated UTF-16 buffers.
+        let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const nid) };
+    }
+}
+
+fn write_utf16_fixed<const N: usize>(dst: &mut [u16; N], text: &str) {
+    dst.fill(0);
+    for (slot, unit) in dst
+        .iter_mut()
+        .take(N.saturating_sub(1))
+        .zip(text.encode_utf16())
+    {
+        *slot = unit;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use deskduck_core::DuckState;
+    use tray_icon::menu::MenuId;
+
+    use super::{
+        MAX_TOOLTIP_UTF16, Tab, TrayAction, decode_embedded_icon, format_tray_tooltip,
+        parse_menu_action, tray_guid_for_path,
+    };
+
+    #[test]
+    fn tooltip_formats_without_and_with_reason() {
+        assert_eq!(
+            format_tray_tooltip(DuckState::Normal, ""),
+            "DeskDuck \u{2014} NORMAL"
+        );
+        assert_eq!(
+            format_tray_tooltip(DuckState::Normal, "   "),
+            "DeskDuck \u{2014} NORMAL"
+        );
+        assert_eq!(
+            format_tray_tooltip(DuckState::Ducked, "Discord"),
+            "DeskDuck \u{2014} DUCKED \u{2014} Discord"
+        );
+    }
+
+    #[test]
+    fn tooltip_truncates_safely_at_63_utf16_units() {
+        let long_reason = "A".repeat(100);
+        let tip = format_tray_tooltip(DuckState::Ducking, &long_reason);
+        assert_eq!(tip.encode_utf16().count(), MAX_TOOLTIP_UTF16);
+
+        let emoji_reason = "\u{1F986}".repeat(40);
+        let emoji_tip = format_tray_tooltip(DuckState::Ducked, &emoji_reason);
+        assert!(emoji_tip.encode_utf16().count() <= MAX_TOOLTIP_UTF16);
+    }
+
+    #[test]
+    fn menu_ids_map_to_expected_actions() {
+        assert_eq!(
+            parse_menu_action(&MenuId::new("open")),
+            Some(TrayAction::Open)
+        );
+        assert_eq!(
+            parse_menu_action(&MenuId::new("enabled")),
+            Some(TrayAction::ToggleEnabled)
+        );
+        assert_eq!(
+            parse_menu_action(&MenuId::new("test_duck")),
+            Some(TrayAction::TestDuck)
+        );
+        assert_eq!(
+            parse_menu_action(&MenuId::new("sessions")),
+            Some(TrayAction::ShowTab(Tab::Sessions))
+        );
+        assert_eq!(
+            parse_menu_action(&MenuId::new("log")),
+            Some(TrayAction::ShowTab(Tab::Log))
+        );
+        assert_eq!(
+            parse_menu_action(&MenuId::new("help")),
+            Some(TrayAction::ShowTab(Tab::Help))
+        );
+        assert_eq!(
+            parse_menu_action(&MenuId::new("exit")),
+            Some(TrayAction::Exit)
+        );
+        assert_eq!(parse_menu_action(&MenuId::new("unknown")), None);
+    }
+
+    #[test]
+    fn tray_guid_is_deterministic_and_distinct_per_exe_path() {
+        let debug = Path::new(r"C:\repo\target\debug\deskduck.exe");
+        let release = Path::new(r"C:\repo\target\release\deskduck.exe");
+        assert_eq!(tray_guid_for_path(debug), tray_guid_for_path(debug));
+        assert_ne!(tray_guid_for_path(debug), tray_guid_for_path(release));
+    }
+
+    #[test]
+    fn embedded_icon_decodes_to_valid_rgba() {
+        let (rgba, width, height) = decode_embedded_icon();
+        assert!(width > 0 && height > 0, "icon dimensions must be non-zero");
+        assert_eq!(
+            rgba.len(),
+            usize::try_from(width * height * 4).expect("size fits usize"),
+            "RGBA buffer must match width * height * 4"
+        );
+    }
+}

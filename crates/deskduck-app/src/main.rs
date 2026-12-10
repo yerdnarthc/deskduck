@@ -1,7 +1,122 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use deskduck_audio as _;
+mod app;
+mod dark_mode;
+mod session_end;
+mod shutdown;
+mod single_instance;
+mod tray;
 
-fn main() {
-    let _settings = deskduck_core::AppSettings::load_default();
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
+
+use deskduck_core::AppSettings;
+use iced::futures::channel::mpsc;
+use tray_icon::menu::MenuEvent;
+use tray_icon::{MouseButton, TrayIconEvent};
+
+use crate::app::{BootConfig, DaemonEvent, DeskDuckApp, install_daemon_receiver};
+use crate::session_end::SessionEndWatcher;
+use crate::shutdown::ShutdownCoordinator;
+use crate::single_instance::SingleInstance;
+use crate::tray::parse_menu_action;
+
+fn main() -> ExitCode {
+    let (daemon_tx, daemon_rx) = mpsc::unbounded::<DaemonEvent>();
+
+    // Single-instance guard MUST run before anything observable (audio, tray, window) exists.
+    let single_instance = match SingleInstance::try_acquire({
+        let tx = daemon_tx.clone();
+        move || {
+            let _ = tx.unbounded_send(DaemonEvent::ShowWindow);
+        }
+    }) {
+        Ok(Some(guard)) => guard,
+        Ok(None) => return ExitCode::SUCCESS,
+        Err(_) => return ExitCode::FAILURE,
+    };
+
+    // Opt native Win32 tray menus into Windows dark mode before creating any menu.
+    dark_mode::enable_dark_menus();
+
+    let settings = AppSettings::load_default();
+
+    let Ok(coordinator) = ShutdownCoordinator::start(settings.clone(), daemon_tx.clone()) else {
+        drop(single_instance);
+        return ExitCode::FAILURE;
+    };
+    let coordinator = Arc::new(coordinator);
+
+    let Ok(session_watcher) = SessionEndWatcher::spawn({
+        let coord = Arc::clone(&coordinator);
+        let tx = daemon_tx.clone();
+        move || {
+            coord.shutdown_audio();
+            let _ = tx.unbounded_send(DaemonEvent::SessionEnding);
+        }
+    }) else {
+        coordinator.shutdown_audio();
+        drop(single_instance);
+        return ExitCode::FAILURE;
+    };
+
+    TrayIconEvent::set_event_handler(Some({
+        let tx = daemon_tx.clone();
+        move |event| {
+            if matches!(
+                event,
+                TrayIconEvent::DoubleClick {
+                    button: MouseButton::Left,
+                    ..
+                }
+            ) {
+                let _ = tx.unbounded_send(DaemonEvent::ShowWindow);
+            }
+        }
+    }));
+
+    MenuEvent::set_event_handler(Some(Arc::new({
+        let tx = daemon_tx;
+        move |event: MenuEvent| {
+            if let Some(action) = parse_menu_action(&event.id) {
+                let _ = tx.unbounded_send(DaemonEvent::TrayAction(action));
+            }
+        }
+    })));
+
+    install_daemon_receiver(daemon_rx);
+
+    let boot_config = Mutex::new(Some(BootConfig {
+        settings,
+        coordinator: Arc::clone(&coordinator),
+        session_hwnd: session_watcher.hwnd(),
+    }));
+
+    let run_result = iced::daemon(
+        move || {
+            let config = boot_config
+                .lock()
+                .ok()
+                .and_then(|mut guard| guard.take())
+                .unwrap_or_else(|| unreachable!("iced::daemon boot runs once"));
+            DeskDuckApp::boot(config)
+        },
+        DeskDuckApp::update,
+        DeskDuckApp::view,
+    )
+    .title(DeskDuckApp::title)
+    .subscription(DeskDuckApp::subscription)
+    .run();
+
+    TrayIconEvent::set_event_handler(None::<fn(TrayIconEvent)>);
+    MenuEvent::set_event_handler(None);
+    coordinator.shutdown_audio();
+    drop(session_watcher);
+    drop(single_instance);
+
+    if run_result.is_ok() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }
