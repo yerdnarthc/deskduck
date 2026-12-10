@@ -14,4 +14,4 @@ Run typechecking regularly, single test files regularly, and the full test suite
 
 Once done, commit your work to the current branch.
 
-Then call the Skill tool with "code-review" to review the work. Commit any fixes on top.
+Then run a separate two-axis review before finishing: use `rust-code-review` (two parallel passes: standards and spec) for Rust repos or `code-review` otherwise — never substitute an inline self-check. Commit any fixes on top and re-verify before reporting done.

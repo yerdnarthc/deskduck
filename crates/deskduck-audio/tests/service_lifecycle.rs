@@ -11,7 +11,22 @@ fn audio_service_spawns_emits_initial_sessions_and_shuts_down_cleanly() {
     let mut saw_sessions = false;
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while let Ok(event) = events.recv_deadline(deadline) {
-        if matches!(event, AudioEvent::SessionsChanged { .. }) {
+        if let AudioEvent::SessionsChanged { sessions, .. } = event {
+            for session in &sessions {
+                if session.pid != 0 {
+                    assert!(
+                        !session.is_system_sounds,
+                        "non-zero PID {} must not be classified as System Sounds",
+                        session.pid
+                    );
+                    assert_ne!(
+                        session.process_name.as_str(),
+                        "System",
+                        "non-zero PID {} must resolve to its real process name",
+                        session.pid
+                    );
+                }
+            }
             saw_sessions = true;
             break;
         }
