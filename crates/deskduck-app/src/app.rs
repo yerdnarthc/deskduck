@@ -113,12 +113,14 @@ impl DeskDuckApp {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::WindowCloseRequested(id) => {
-                self.main_window = None;
-                self.coordinator.set_meter_demand(MeterDemand::Idle);
                 if let Some(tray) = self.tray.as_mut() {
+                    self.main_window = None;
+                    self.coordinator.set_meter_demand(MeterDemand::Idle);
                     tray.notify_hidden_to_tray();
+                    window::close(id)
+                } else {
+                    self.exit_cleanly()
                 }
-                window::close(id)
             }
             Message::WindowClosed(id) => {
                 if self.main_window == Some(id) {

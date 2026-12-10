@@ -15,10 +15,10 @@ use thiserror::Error;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CREATESTRUCTW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA,
-    GetMessageW, GetWindowLongPtrW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW,
-    SetWindowLongPtrW, TranslateMessage, WINDOW_EX_STYLE, WM_CLOSE, WM_DESTROY, WM_ENDSESSION,
-    WM_NCCREATE, WM_NCDESTROY, WM_QUERYENDSESSION, WNDCLASSEXW, WS_OVERLAPPED,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA, GetMessageW,
+    GetWindowLongPtrW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SetWindowLongPtrW,
+    TranslateMessage, UnregisterClassW, WINDOW_EX_STYLE, WM_CLOSE, WM_DESTROY, WM_ENDSESSION,
+    WM_NCDESTROY, WM_QUERYENDSESSION, WNDCLASSEXW, WS_OVERLAPPED,
 };
 use windows::core::{HSTRING, PCWSTR};
 
@@ -142,14 +142,10 @@ fn run_message_loop(
         return;
     }
 
-    let ctx_ptr = Box::into_raw(Box::new(WindowContext {
-        on_session_ending: callback,
-    }));
-
     // Hidden top-level window (NOT `HWND_MESSAGE`, NOT `WS_VISIBLE`) so Windows
     // delivers `WM_QUERYENDSESSION` and `WM_ENDSESSION`.
-    // SAFETY: `class_name` and `title` are valid UTF-16 strings; `ctx_ptr` is reclaimed in `WM_NCDESTROY`
-    // or immediately below if creation fails.
+    // SAFETY: `class_name` and `title` are valid UTF-16 strings; `lpParam` is `None` so
+    // `WM_NCDESTROY` cannot reclaim `WindowContext` if creation fails.
     let hwnd = match unsafe {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -163,17 +159,28 @@ fn run_message_loop(
             None,
             None,
             Some(hinstance),
-            Some(ctx_ptr.cast::<c_void>()),
+            None,
         )
     } {
         Ok(hwnd) => hwnd,
         Err(err) => {
-            // SAFETY: `CreateWindowExW` failed so `WM_NCDESTROY` did not reclaim `ctx_ptr`.
-            let _ = unsafe { Box::from_raw(ctx_ptr) };
+            // SAFETY: `class_name` was registered above with `hinstance` and no windows exist for it.
+            let _ = unsafe { UnregisterClassW(PCWSTR(class_name.as_ptr()), Some(hinstance)) };
             let _ = ready_tx.send(Err(err));
             return;
         }
     };
+
+    let ctx_ptr = Box::into_raw(Box::new(WindowContext {
+        on_session_ending: callback,
+    }));
+    #[expect(
+        clippy::as_conversions,
+        reason = "SetWindowLongPtrW stores pointer-sized user data as isize"
+    )]
+    let user_data = ctx_ptr as isize;
+    // SAFETY: `hwnd` is a valid live window; `ctx_ptr` is reclaimed once in `WM_NCDESTROY`.
+    let _ = unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, user_data) };
 
     #[expect(
         clippy::as_conversions,
@@ -194,6 +201,9 @@ fn run_message_loop(
         // SAFETY: `msg` was populated by `GetMessageW`.
         let _ = unsafe { DispatchMessageW(&raw const msg) };
     }
+
+    // SAFETY: The window has been destroyed and the message loop exited; unregister the class atom.
+    let _ = unsafe { UnregisterClassW(PCWSTR(class_name.as_ptr()), Some(hinstance)) };
 }
 
 unsafe extern "system" fn wnd_proc(
@@ -203,26 +213,6 @@ unsafe extern "system" fn wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match msg {
-        WM_NCCREATE => {
-            #[expect(
-                clippy::as_conversions,
-                reason = "Win32 WM_NCCREATE passes a *const CREATESTRUCTW in LPARAM"
-            )]
-            let cs_ptr = lparam.0 as *const CREATESTRUCTW;
-            if !cs_ptr.is_null() {
-                // SAFETY: Windows guarantees `lparam` points to a valid `CREATESTRUCTW` during `WM_NCCREATE`.
-                let create_params = unsafe { (*cs_ptr).lpCreateParams };
-                #[expect(
-                    clippy::as_conversions,
-                    reason = "SetWindowLongPtrW stores pointer-sized user data as isize"
-                )]
-                let user_data = create_params as isize;
-                // SAFETY: `hwnd` is a valid window handle being created.
-                let _ = unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, user_data) };
-            }
-            // SAFETY: Forwarding `WM_NCCREATE` to `DefWindowProcW` completes window creation.
-            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
-        }
         WM_QUERYENDSESSION => LRESULT(1),
         WM_ENDSESSION => {
             if wparam.0 != 0 {
@@ -231,12 +221,14 @@ unsafe extern "system" fn wnd_proc(
                 if user_data != 0 {
                     #[expect(
                         clippy::as_conversions,
-                        reason = "GWLP_USERDATA holds the WindowContext pointer stored in WM_NCCREATE"
+                        reason = "GWLP_USERDATA holds the WindowContext pointer stored after CreateWindowExW"
                     )]
                     let ctx_ptr = user_data as *const WindowContext;
                     // SAFETY: `ctx_ptr` was boxed in `run_message_loop` and remains valid until `WM_NCDESTROY`.
                     let ctx = unsafe { &*ctx_ptr };
-                    (ctx.on_session_ending)();
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        (ctx.on_session_ending)();
+                    }));
                 }
             }
             LRESULT(0)
