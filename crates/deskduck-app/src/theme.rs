@@ -445,3 +445,87 @@ pub(crate) fn app_scrollable(theme: &Theme, status: scrollable::Status) -> scrol
         },
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use iced::widget::{button, scrollable};
+
+    use super::{
+        StatusDotTone, TabHighlight, app_scrollable, card_container, dropdown_row_button,
+        gruvbox_theme, header_bar_container, hero_container, list_box_container, primary_button,
+        secondary_button, status_dot_style, tab_button,
+    };
+
+    #[test]
+    fn all_styles_keep_transparent_shadows() {
+        let theme = gruvbox_theme();
+        let assert_no_shadow = |name: &str, alpha: f32| {
+            assert!(
+                alpha == 0.0,
+                "{name} must keep a transparent shadow under iced_tiny_skia 0.14.1 (got alpha={alpha})"
+            );
+        };
+
+        assert_no_shadow(
+            "header_bar_container",
+            header_bar_container(&theme).shadow.color.a,
+        );
+        assert_no_shadow("hero_container", hero_container(&theme).shadow.color.a);
+        assert_no_shadow("card_container", card_container(&theme).shadow.color.a);
+        assert_no_shadow(
+            "list_box_container",
+            list_box_container(&theme).shadow.color.a,
+        );
+
+        for tone in [
+            StatusDotTone::Active,
+            StatusDotTone::Normal,
+            StatusDotTone::Disabled,
+        ] {
+            assert_no_shadow(
+                "status_dot_style",
+                status_dot_style(tone)(&theme).shadow.color.a,
+            );
+        }
+
+        let btn_statuses = [
+            button::Status::Active,
+            button::Status::Hovered,
+            button::Status::Pressed,
+            button::Status::Disabled,
+        ];
+        for status in btn_statuses {
+            assert_no_shadow(
+                "primary_button",
+                primary_button(&theme, status).shadow.color.a,
+            );
+            assert_no_shadow(
+                "secondary_button",
+                secondary_button(&theme, status).shadow.color.a,
+            );
+            assert_no_shadow(
+                "dropdown_row_button",
+                dropdown_row_button(&theme, status).shadow.color.a,
+            );
+            for highlight in [TabHighlight::Active, TabHighlight::Inactive] {
+                assert_no_shadow(
+                    "tab_button",
+                    tab_button(highlight)(&theme, status).shadow.color.a,
+                );
+            }
+        }
+
+        let scroll_status = scrollable::Status::Active {
+            is_horizontal_scrollbar_disabled: false,
+            is_vertical_scrollbar_disabled: false,
+        };
+        assert_no_shadow(
+            "app_scrollable",
+            app_scrollable(&theme, scroll_status)
+                .auto_scroll
+                .shadow
+                .color
+                .a,
+        );
+    }
+}

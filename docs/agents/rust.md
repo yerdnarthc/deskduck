@@ -39,6 +39,14 @@ Optional supply-chain check: `cargo audit`. (`cargo hack`, `cargo udeps`, and `c
 - Feature gating: `RegisterClassExW` / `WNDCLASSEXW` require `Win32_Graphics_Gdi`; `CreateEventW` / `CreateMutexW` require `Win32_Security`; `SendMessageW` takes `Option<WPARAM>` and `Option<LPARAM>`.
 - `muda 0.22` vs `tray-icon 0.28`: `MenuEvent::set_event_handler` takes `Option<Arc<dyn Fn(MenuEvent) + Send + Sync>>` (unlike `TrayIconEvent::set_event_handler`, which takes a bare closure).
 - `clippy.toml` sets `max-fn-params-bools = 0`; use two-variant enums or `From<bool>` instead of `bool` function parameters.
+- Serialize unit tests calling `SHGetFileInfoW` or measuring process-wide `GetGuiResources(GR_GDIOBJECTS)` behind a shared `Mutex` (parallel test threads race on Windows Shell's icon cache).
+
+## `iced 0.14` (`tiny-skia`) conventions
+
+- Keep `Shadow::default()` (transparent) on all containers and widgets: `iced_tiny_skia 0.14.1` draws non-transparent shadows with `clip_mask: None`, causing unclipped darkening on scroll and partial repaints (guarded by `theme::tests::all_styles_keep_transparent_shadows`).
+- Use `iced`'s `image-without-codecs` feature for `image::Handle::from_rgba`; extract Win32 `HWND` via `window::run(id, |w| ...).discard()` + `RawWindowHandle::Win32`.
+- `iced_tiny_skia` uses grayscale AA (no ClearType); pair `Jost` Medium (500) / Bold (700) with `Iosevka Extended` (`Stretch::Expanded`).
+- UI visual verification is manual on Windows (`target\release\deskduck.exe`); skip `iced-remote` headless setup.
 
 ## Pre-commit hook
 
