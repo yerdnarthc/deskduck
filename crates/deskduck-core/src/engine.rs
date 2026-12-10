@@ -853,8 +853,7 @@ impl DuckEngine {
             "Hold completed — restoring {:.2} -> {normal:.2}",
             self.current_volume
         )));
-        self.state = DuckState::Releasing;
-        self.emit_state_changed(actions);
+        self.set_state(DuckState::Releasing, "restoring volume".to_owned(), actions);
         self.start_ramp(
             now,
             self.current_volume,
