@@ -24,9 +24,9 @@ pub(crate) const FONT_UI_BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..FONT_UI
 };
-/// Monospace numeric readout font (`Iosevka Charon Mono`).
-pub(crate) const FONT_MONO: Font = Font::with_name("Iosevka Charon Mono");
-/// Bold monospace numeric readout font (`Iosevka Charon Mono` Bold).
+/// Monospace numeric readout font (`Iosevka`).
+pub(crate) const FONT_MONO: Font = Font::with_name("Iosevka");
+/// Bold monospace numeric readout font (`Iosevka` Bold).
 pub(crate) const FONT_MONO_BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..FONT_MONO
