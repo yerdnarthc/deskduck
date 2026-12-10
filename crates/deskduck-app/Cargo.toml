@@ -11,8 +11,23 @@ name = "deskduck"
 path = "src/main.rs"
 
 [dependencies]
+crossbeam-channel.workspace = true
 deskduck-core.workspace = true
 deskduck-audio.workspace = true
+iced.workspace = true
+png.workspace = true
+thiserror.workspace = true
+tray-icon.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [lints]
 workspace = true

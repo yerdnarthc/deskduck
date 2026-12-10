@@ -56,15 +56,15 @@ pub(crate) fn resolve_process_metadata(origin: SessionOrigin) -> ProcessMetadata
         SessionOrigin::Process(pid) => pid,
     };
 
-    if let Some(exe_path) = query_process_image_path(pid) {
-        if let Some(stem) = exe_path.file_stem() {
-            let raw = stem.to_string_lossy();
-            if let Some(process_name) = ProcessName::new(raw.as_ref()) {
-                return ProcessMetadata {
-                    process_name,
-                    exe_path: Some(exe_path),
-                };
-            }
+    if let Some(exe_path) = query_process_image_path(pid)
+        && let Some(stem) = exe_path.file_stem()
+    {
+        let raw = stem.to_string_lossy();
+        if let Some(process_name) = ProcessName::new(raw.as_ref()) {
+            return ProcessMetadata {
+                process_name,
+                exe_path: Some(exe_path),
+            };
         }
     }
 

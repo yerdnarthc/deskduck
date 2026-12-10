@@ -250,25 +250,25 @@ impl AudioWorker {
     }
 
     fn service_deadlines(&mut self, now: Instant) {
-        if let Some(deadline) = self.device_switch_deadline {
-            if now >= deadline {
-                self.device_switch_deadline = None;
-                self.handle_device_switch(now);
-            }
+        if let Some(deadline) = self.device_switch_deadline
+            && now >= deadline
+        {
+            self.device_switch_deadline = None;
+            self.handle_device_switch(now);
         }
 
-        if let Some(deadline) = self.engine.next_deadline() {
-            if now >= deadline {
-                let actions = self.engine.handle_event(EngineEvent::Tick { now });
-                self.execute_actions(actions);
-            }
+        if let Some(deadline) = self.engine.next_deadline()
+            && now >= deadline
+        {
+            let actions = self.engine.handle_event(EngineEvent::Tick { now });
+            self.execute_actions(actions);
         }
 
-        if let Some(deadline) = self.meter_deadline {
-            if now >= deadline {
-                self.meter_deadline = Some(now + METER_POLL_INTERVAL);
-                self.poll_meters(now);
-            }
+        if let Some(deadline) = self.meter_deadline
+            && now >= deadline
+        {
+            self.meter_deadline = Some(now + METER_POLL_INTERVAL);
+            self.poll_meters(now);
         }
     }
 
@@ -402,10 +402,9 @@ impl AudioWorker {
         if matches!(
             self.engine.state(),
             DuckState::Ducking | DuckState::Ducked | DuckState::Holding | DuckState::Releasing
-        ) {
-            if let Some(target) = self.engine.settings().pending_restore_target.clone() {
-                self.apply_target_volume(&target, self.engine.current_volume());
-            }
+        ) && let Some(target) = self.engine.settings().pending_restore_target.clone()
+        {
+            self.apply_target_volume(&target, self.engine.current_volume());
         }
 
         self.refresh_engine(now);

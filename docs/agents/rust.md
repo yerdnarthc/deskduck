@@ -5,7 +5,7 @@ Recorded configuration for engineering skills working in this repository. This f
 ## Posture
 
 - **Edition:** `2024`
-- **MSRV:** `1.85` (kept in sync across `Cargo.toml` `rust-version` and `clippy.toml` `msrv`)
+- **MSRV:** `1.92` (kept in sync across `Cargo.toml` `rust-version` and `clippy.toml` `msrv`)
 - **Async runtime:** None in `deskduck-core` / `deskduck-audio` (dedicated MTA COM thread for WASAPI); `iced` daemon in `deskduck-app`
 - **`no_std`:** `std` (Windows desktop application, `win-x64`)
 - **Unsafe policy:** Allowed with review at workspace level (`unsafe_op_in_unsafe_fn`, `undocumented_unsafe_blocks`, `multiple_unsafe_ops_per_block`, `missing_safety_doc` denied); `deskduck-core` is `#![forbid(unsafe_code)]`

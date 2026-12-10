@@ -9,7 +9,7 @@ resolver = "2"
 [workspace.package]
 version = "2.0.0-alpha.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.92"
 license = "MIT"
 repository = "https://github.com/yerdnarthc/deskduck"
 
@@ -22,6 +22,9 @@ thiserror = "2"
 crossbeam-channel = "0.5"
 windows = "0.62"
 windows-core = "0.62"
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "crisp", "thread-pool"] }
+tray-icon = { version = "0.28", default-features = false }
+png = "0.18"
 
 [profile.release]
 lto = true
