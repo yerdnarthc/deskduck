@@ -39,7 +39,7 @@ Optional supply-chain check: `cargo audit`. (`cargo hack`, `cargo udeps`, and `c
 - Feature gating: `RegisterClassExW` / `WNDCLASSEXW` require `Win32_Graphics_Gdi`; `CreateEventW` / `CreateMutexW` require `Win32_Security`; `SendMessageW` takes `Option<WPARAM>` and `Option<LPARAM>`.
 - `muda 0.22` vs `tray-icon 0.28`: `MenuEvent::set_event_handler` takes `Option<Arc<dyn Fn(MenuEvent) + Send + Sync>>` (unlike `TrayIconEvent::set_event_handler`, which takes a bare closure).
 - `clippy.toml` sets `max-fn-params-bools = 0`; use two-variant enums or `From<bool>` instead of `bool` function parameters.
-- Serialize unit tests calling `SHGetFileInfoW` or measuring process-wide `GetGuiResources(GR_GDIOBJECTS)` behind a shared `Mutex` (parallel test threads race on Windows Shell's icon cache).
+- Serialize unit tests calling `SHGetFileInfoW` or measuring process-wide `GetGuiResources(GR_GDIOBJECTS)` behind a shared `Mutex` (parallel test threads race on Windows Shell's icon cache), and always initialize COM (`CoInitializeEx` with an RAII `CoUninitialize` guard) before calling `SHGetFileInfoW` (headless CI test threads have uninitialized COM and will access-violate without it).
 
 ## `iced 0.14` (`tiny-skia`) conventions
 

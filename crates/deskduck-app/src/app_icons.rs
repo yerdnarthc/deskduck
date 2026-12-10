@@ -8,10 +8,12 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
 use iced::widget::image;
+use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
     GetObjectW, HBITMAP, HDC, HGDIOBJ, ReleaseDC,
 };
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW};
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 use windows::core::PCWSTR;
@@ -49,6 +51,8 @@ impl AppIconCache {
 /// Every Win32 handle (`HICON`, `HBITMAP`, `HDC`) is wrapped in an RAII drop guard
 /// so all GDI/USER resources are released on every return path.
 pub(crate) fn extract_exe_icon(exe_path: &Path) -> Option<image::Handle> {
+    // MSDN requires COM initialization on the calling thread prior to `SHGetFileInfoW`.
+    let _com = ComGuard::enter()?;
     let wide_path = encode_wide_null(exe_path.as_os_str());
     let mut file_info = SHFILEINFOW::default();
     let cb_file_info = u32::try_from(size_of::<SHFILEINFOW>()).ok()?;
@@ -159,6 +163,39 @@ pub(crate) fn bgra_to_rgba(bgra: &[u8]) -> Vec<u8> {
 
 fn encode_wide_null(s: &OsStr) -> Vec<u16> {
     s.encode_wide().chain(std::iter::once(0)).collect()
+}
+
+struct ComGuard {
+    should_uninit: bool,
+}
+
+impl ComGuard {
+    fn enter() -> Option<Self> {
+        // SAFETY: `CoInitializeEx` with `None` and `COINIT_APARTMENTTHREADED` is safe
+        // to call on any thread; `S_OK`/`S_FALSE` must be balanced with `CoUninitialize`,
+        // while `RPC_E_CHANGED_MODE` means COM is already initialized on this thread.
+        let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        if hr.is_ok() {
+            Some(Self {
+                should_uninit: true,
+            })
+        } else if hr == RPC_E_CHANGED_MODE {
+            Some(Self {
+                should_uninit: false,
+            })
+        } else {
+            None
+        }
+    }
+}
+
+impl Drop for ComGuard {
+    fn drop(&mut self) {
+        if self.should_uninit {
+            // SAFETY: Balances the successful `CoInitializeEx` call on this same thread.
+            unsafe { CoUninitialize() };
+        }
+    }
 }
 
 struct OwnedIcon(HICON);
