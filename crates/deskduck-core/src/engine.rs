@@ -168,7 +168,7 @@ impl DuckEngine {
                     normal: pending,
                 };
                 actions.push(EngineAction::Log(format!(
-                    "restore: Recovered un-restored volume {pending:.2} for {} (saved before exit)",
+                    "restore: recovered un-restored volume {pending:.2} for {} (saved before exit)",
                     settings.target_process_name
                 )));
             } else {

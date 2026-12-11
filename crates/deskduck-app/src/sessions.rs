@@ -17,10 +17,10 @@ use crate::theme::{
 };
 
 const ICON_COL_WIDTH: f32 = 18.0;
-const PID_COL_WIDTH: f32 = 44.0;
+const PID_COL_WIDTH: f32 = 50.0;
 const STATE_COL_WIDTH: f32 = 56.0;
-const LEVEL_COL_WIDTH: f32 = 52.0;
-const ROLE_COL_WIDTH: f32 = 58.0;
+const LEVEL_COL_WIDTH: f32 = 56.0;
+const ROLE_COL_WIDTH: f32 = 62.0;
 
 /// Role badge for a session row (`TARGET` takes precedence over `TRIGGER`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +37,17 @@ impl SessionRole {
             Self::Trigger => "TRIGGER",
             Self::None => "",
         }
+    }
+}
+
+/// Returns the displayed Role column label, showing `"DUCKING"` when a row is actively ducking.
+pub(crate) const fn role_display_label(
+    role: SessionRole,
+    highlight: SessionRowHighlight,
+) -> &'static str {
+    match highlight {
+        SessionRowHighlight::CausingDuck => "DUCKING",
+        SessionRowHighlight::Normal => role.label(),
     }
 }
 
@@ -270,51 +281,62 @@ fn view_session_row<'a>(item: SessionRow<'a>, icon_cache: &AppIconCache) -> Elem
         .align_y(Alignment::Center);
 
     let state_text = match item.state {
-        SessionState::Active => text("Active").size(TEXT_XS).width(STATE_COL_WIDTH),
+        SessionState::Active => text("Active")
+            .size(TEXT_XS)
+            .wrapping(text::Wrapping::None)
+            .width(STATE_COL_WIDTH),
         SessionState::Inactive => text("Inactive")
             .size(TEXT_XS)
+            .wrapping(text::Wrapping::None)
             .style(theme::muted_text)
             .width(STATE_COL_WIDTH),
         SessionState::Expired => text("Expired")
             .size(TEXT_XS)
+            .wrapping(text::Wrapping::None)
             .style(theme::faint_text)
             .width(STATE_COL_WIDTH),
-    };
-
-    let level_widget = if item.is_causing_duck {
-        text(item.level_text)
-            .font(FONT_MONO)
-            .size(TEXT_XS)
-            .style(theme::accent_text)
-            .width(LEVEL_COL_WIDTH)
-    } else {
-        text(item.level_text)
-            .font(FONT_MONO)
-            .size(TEXT_XS)
-            .width(LEVEL_COL_WIDTH)
-    };
-
-    let role_widget = match item.role {
-        SessionRole::Target => text(item.role.label())
-            .font(FONT_UI_BOLD)
-            .size(TEXT_XS)
-            .style(theme::success_text)
-            .width(ROLE_COL_WIDTH),
-        SessionRole::Trigger => text(item.role.label())
-            .font(FONT_UI_BOLD)
-            .size(TEXT_XS)
-            .style(theme::accent_text)
-            .width(ROLE_COL_WIDTH),
-        SessionRole::None => text("")
-            .size(TEXT_XS)
-            .style(theme::faint_text)
-            .width(ROLE_COL_WIDTH),
     };
 
     let highlight = if item.is_causing_duck {
         SessionRowHighlight::CausingDuck
     } else {
         SessionRowHighlight::Normal
+    };
+
+    let level_widget = if item.is_causing_duck {
+        text(item.level_text)
+            .font(FONT_MONO)
+            .size(TEXT_XS)
+            .wrapping(text::Wrapping::None)
+            .style(theme::accent_text)
+            .width(LEVEL_COL_WIDTH)
+    } else {
+        text(item.level_text)
+            .font(FONT_MONO)
+            .size(TEXT_XS)
+            .wrapping(text::Wrapping::None)
+            .width(LEVEL_COL_WIDTH)
+    };
+
+    let role_label = role_display_label(item.role, highlight);
+    let role_widget = match (highlight, item.role) {
+        (SessionRowHighlight::CausingDuck, _) | (_, SessionRole::Trigger) => text(role_label)
+            .font(FONT_UI_BOLD)
+            .size(TEXT_XS)
+            .wrapping(text::Wrapping::None)
+            .style(theme::accent_text)
+            .width(ROLE_COL_WIDTH),
+        (SessionRowHighlight::Normal, SessionRole::Target) => text(role_label)
+            .font(FONT_UI_BOLD)
+            .size(TEXT_XS)
+            .wrapping(text::Wrapping::None)
+            .style(theme::success_text)
+            .width(ROLE_COL_WIDTH),
+        (SessionRowHighlight::Normal, SessionRole::None) => text("")
+            .size(TEXT_XS)
+            .wrapping(text::Wrapping::None)
+            .style(theme::faint_text)
+            .width(ROLE_COL_WIDTH),
     };
 
     container(
@@ -324,6 +346,7 @@ fn view_session_row<'a>(item: SessionRow<'a>, icon_cache: &AppIconCache) -> Elem
             text(item.pid.to_string())
                 .font(FONT_MONO)
                 .size(TEXT_XS)
+                .wrapping(text::Wrapping::None)
                 .style(theme::muted_text)
                 .width(PID_COL_WIDTH),
             state_text,
@@ -349,8 +372,9 @@ mod tests {
 
     use super::{
         SessionRole, SessionRowInput, apply_meter_updates_by, build_session_rows_from_iter,
-        format_level_db,
+        format_level_db, role_display_label,
     };
+    use crate::theme::SessionRowHighlight;
 
     fn proc_name(raw: &str) -> ProcessName {
         ProcessName::new(raw).expect("valid test process name")
@@ -481,5 +505,29 @@ mod tests {
         // System sounds never get a role or highlight.
         assert_eq!(rows[3].role, SessionRole::None, "system sounds has no role");
         assert!(!rows[3].is_causing_duck, "system sounds never causes duck");
+    }
+
+    #[test]
+    fn role_display_label_shows_ducking_for_active_duck_trigger() {
+        assert_eq!(
+            role_display_label(SessionRole::Trigger, SessionRowHighlight::CausingDuck),
+            "DUCKING",
+            "active ducking trigger must display DUCKING text cue"
+        );
+        assert_eq!(
+            role_display_label(SessionRole::Trigger, SessionRowHighlight::Normal),
+            "TRIGGER",
+            "idle trigger must display TRIGGER"
+        );
+        assert_eq!(
+            role_display_label(SessionRole::Target, SessionRowHighlight::Normal),
+            "TARGET",
+            "target must display TARGET"
+        );
+        assert_eq!(
+            role_display_label(SessionRole::None, SessionRowHighlight::Normal),
+            "",
+            "unconfigured app has empty role"
+        );
     }
 }
