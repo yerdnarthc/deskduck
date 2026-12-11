@@ -2,18 +2,20 @@
 //! tray, single-instance handoff, Windows session-end shutdown, Win11 DWM
 //! titlebar tinting, and the Gruvbox Dark tabbed UI.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use deskduck_audio::{AudioEvent, AudioSessionSnapshot, MeterDemand};
+use deskduck_audio::{AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
 use iced::futures::Stream;
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::futures::stream;
 use iced::keyboard::{self, Key, Modifiers, key::Named};
-use iced::widget::{Space, button, column, container, image, operation, row, text, tooltip};
+use iced::widget::{
+    Space, button, column, container, image, operation, row, scrollable, text, tooltip,
+};
 use iced::window::raw_window_handle::RawWindowHandle;
-use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, window};
+use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, widget, window};
 use windows::Win32::Foundation::HWND;
 
 use crate::app_icons::AppIconCache;
@@ -22,14 +24,17 @@ use crate::controls::{
     snap_threshold_db, view_controls,
 };
 use crate::dark_mode;
+use crate::help::view_help;
+use crate::log_view::{
+    LogViewState, MAX_LOG_LINES, format_log_entry, local_time_hms, push_log_line, view_log,
+};
+use crate::sessions::{SessionsViewState, apply_meter_updates, view_sessions};
 use crate::shutdown::ShutdownCoordinator;
 use crate::theme::{
-    self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TEXT_TITLE, TEXT_XS,
-    TabHighlight,
+    self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_SM, TEXT_TITLE, TEXT_XS, TabHighlight,
 };
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 
-const MAX_LOG_LINES: usize = 300;
 const DEFAULT_WINDOW_WIDTH: f32 = 520.0;
 const DEFAULT_WINDOW_HEIGHT: f32 = 720.0;
 const MIN_WINDOW_WIDTH: f32 = 380.0;
@@ -64,9 +69,26 @@ pub(crate) enum Message {
     SetThresholdDb(i32),
     SetDuckPercent(u8),
     PersistSettings,
+    ToggleLogAutoScroll(bool),
+    ClearLog,
     CloseOverlays,
     FocusNext,
     FocusPrevious,
+}
+
+/// Whether the main UI window is currently open (avoids bare `bool` parameters).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WindowPresence {
+    Open,
+    Closed,
+}
+
+/// Computes whether live 10 Hz peak-meter polling is demanded by the UI.
+pub(crate) const fn compute_meter_demand(window: WindowPresence, active_tab: Tab) -> MeterDemand {
+    match (window, active_tab) {
+        (WindowPresence::Open, Tab::Sessions) => MeterDemand::Active,
+        _ => MeterDemand::Idle,
+    }
 }
 
 /// Initial runtime dependencies handed to [`DeskDuckApp::boot`].
@@ -89,12 +111,16 @@ pub(crate) struct DeskDuckApp {
     current_volume: f32,
     device_name: String,
     sessions: Vec<AudioSessionSnapshot>,
+    active_triggers: HashSet<ProcessName>,
     discovered_apps: Vec<DiscoveredApp>,
     log_lines: VecDeque<String>,
+    log_auto_scroll: bool,
+    log_scroll_id: widget::Id,
     icon_cache: AppIconCache,
     target_input: String,
     target_picker_open: bool,
     active_tab: Tab,
+    meter_demand: MeterDemand,
     main_window: Option<window::Id>,
     tray: Option<TrayController>,
     coordinator: Arc<ShutdownCoordinator>,
@@ -135,12 +161,16 @@ impl DeskDuckApp {
             current_volume: 1.0,
             device_name: String::new(),
             sessions: Vec::new(),
+            active_triggers: HashSet::new(),
             discovered_apps: Vec::new(),
             log_lines: VecDeque::new(),
+            log_auto_scroll: true,
+            log_scroll_id: widget::Id::new("log-scrollable"),
             icon_cache: AppIconCache::default(),
             target_input,
             target_picker_open: false,
             active_tab: Tab::Controls,
+            meter_demand: MeterDemand::Idle,
             main_window: Some(id),
             tray,
             coordinator: config.coordinator,
@@ -169,37 +199,24 @@ impl DeskDuckApp {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::WindowCloseRequested(id) => {
-                if let Some(tray) = self.tray.as_mut() {
-                    self.main_window = None;
-                    self.target_picker_open = false;
-                    self.coordinator.set_meter_demand(MeterDemand::Idle);
-                    tray.notify_hidden_to_tray();
-                    window::close(id)
-                } else {
-                    self.exit_cleanly()
-                }
-            }
+            Message::WindowCloseRequested(id) => self.handle_window_close_requested(id),
             Message::WindowClosed(id) => {
                 if self.main_window == Some(id) {
                     self.main_window = None;
                     self.target_picker_open = false;
-                    self.coordinator.set_meter_demand(MeterDemand::Idle);
+                    self.sync_meter_demand();
                 }
                 Task::none()
             }
             Message::Daemon(DaemonEvent::ShowWindow) => self.open_or_focus_window(),
             Message::Daemon(DaemonEvent::TrayAction(action)) => self.handle_tray_action(action),
             Message::Daemon(DaemonEvent::SessionEnding) => self.exit_cleanly(),
-            Message::Daemon(DaemonEvent::Audio(event)) => {
-                self.handle_audio_event(event);
-                Task::none()
-            }
+            Message::Daemon(DaemonEvent::Audio(event)) => self.handle_audio_event(event),
             Message::SelectTab(tab) => {
                 self.active_tab = tab;
                 self.target_picker_open = false;
                 self.sync_meter_demand();
-                Task::none()
+                self.snap_log_if_needed()
             }
             Message::ToggleEnabled => {
                 self.toggle_enabled();
@@ -258,6 +275,14 @@ impl DeskDuckApp {
                 self.persist_settings();
                 Task::none()
             }
+            Message::ToggleLogAutoScroll(enabled) => {
+                self.log_auto_scroll = enabled;
+                self.snap_log_if_needed()
+            }
+            Message::ClearLog => {
+                self.log_lines.clear();
+                Task::none()
+            }
             Message::CloseOverlays => {
                 self.target_picker_open = false;
                 Task::none()
@@ -298,24 +323,24 @@ impl DeskDuckApp {
                 };
                 view_controls(&view_state)
             }
-            Tab::Sessions => view_placeholder_tab(
-                "Audio Sessions",
-                format!(
-                    "{} active/tracked session(s). Full live Sessions view arrives in Issue #13.",
-                    self.sessions.len()
-                ),
-            ),
-            Tab::Log => view_placeholder_tab(
-                "Event Log",
-                format!(
-                    "{} log entry(ies) buffered. Full Log view arrives in Issue #13.",
-                    self.log_lines.len()
-                ),
-            ),
-            Tab::Help => view_placeholder_tab(
-                "Help",
-                "Quick guide and keyboard reference arrive in Issue #13.".to_owned(),
-            ),
+            Tab::Sessions => {
+                let view_state = SessionsViewState {
+                    sessions: &self.sessions,
+                    settings: &self.settings,
+                    active_triggers: &self.active_triggers,
+                    icon_cache: &self.icon_cache,
+                };
+                view_sessions(&view_state)
+            }
+            Tab::Log => {
+                let view_state = LogViewState {
+                    lines: &self.log_lines,
+                    auto_scroll: self.log_auto_scroll,
+                    scroll_id: &self.log_scroll_id,
+                };
+                view_log(&view_state)
+            }
+            Tab::Help => view_help(),
         };
 
         let root = column![header, tab_bar, body]
@@ -357,12 +382,17 @@ impl DeskDuckApp {
     }
 
     fn view_tab_bar(&self) -> Element<'_, Message> {
-        let sessions_label = format!("Sessions ({})", self.sessions.len());
+        let active_sessions = self
+            .sessions
+            .iter()
+            .filter(|s| s.state != SessionState::Expired)
+            .count();
+        let sessions_label = format!("Sessions ({active_sessions})");
         let log_label = format!("Log ({})", self.log_lines.len());
 
         let help_tab = tooltip(
             tab_button("?".to_owned(), Tab::Help, self.active_tab),
-            container(text("Help — how to use DeskDuck").size(TEXT_XS))
+            container(text("Help: how to use DeskDuck").size(TEXT_XS))
                 .padding([SP_1, SP_2])
                 .style(theme::card_container),
             tooltip::Position::Bottom,
@@ -385,11 +415,24 @@ impl DeskDuckApp {
             .into()
     }
 
+    fn handle_window_close_requested(&mut self, id: window::Id) -> Task<Message> {
+        if let Some(tray) = self.tray.as_mut() {
+            tray.notify_hidden_to_tray();
+            self.main_window = None;
+            self.target_picker_open = false;
+            self.sync_meter_demand();
+            window::close(id)
+        } else {
+            self.exit_cleanly()
+        }
+    }
+
     fn handle_tray_action(&mut self, action: TrayAction) -> Task<Message> {
         match action {
             TrayAction::Open => self.open_or_focus_window(),
             TrayAction::ShowTab(tab) => {
                 self.active_tab = tab;
+                self.target_picker_open = false;
                 let task = self.open_or_focus_window();
                 self.sync_meter_demand();
                 task
@@ -406,17 +449,18 @@ impl DeskDuckApp {
         }
     }
 
-    fn handle_audio_event(&mut self, event: AudioEvent) {
+    fn handle_audio_event(&mut self, event: AudioEvent) -> Task<Message> {
         match event {
             AudioEvent::StateChanged {
                 state,
                 reason,
                 current_volume,
-                ..
+                active_triggers,
             } => {
                 self.duck_state = state;
                 self.reason = reason;
                 self.current_volume = current_volume;
+                self.active_triggers = active_triggers.into_iter().collect();
                 if let Some(tray) = self.tray.as_ref() {
                     tray.update_tooltip(self.duck_state, &self.reason);
                 }
@@ -427,12 +471,15 @@ impl DeskDuckApp {
             } => {
                 self.device_name = device_name;
                 self.discovered_apps = discover_apps(&sessions);
-                for app in &self.discovered_apps {
-                    if let Some(path) = app.exe_path.as_deref() {
+                for session in &sessions {
+                    if let Some(path) = session.exe_path.as_deref() {
                         let _ = self.icon_cache.get_or_load(path);
                     }
                 }
                 self.sessions = sessions;
+            }
+            AudioEvent::MetersUpdated { levels } => {
+                apply_meter_updates(&mut self.sessions, &levels);
             }
             AudioEvent::PersistSettings(updated) => {
                 let target_changed =
@@ -446,13 +493,12 @@ impl DeskDuckApp {
                 }
             }
             AudioEvent::Log(line) => {
-                self.log_lines.push_back(line);
-                while self.log_lines.len() > MAX_LOG_LINES {
-                    self.log_lines.pop_front();
-                }
+                self.push_log(&line);
+                return self.snap_log_if_needed();
             }
-            AudioEvent::MetersUpdated { .. } | _ => {}
+            _ => {}
         }
+        Task::none()
     }
 
     fn toggle_trigger(&mut self, process_name: ProcessName) {
@@ -484,7 +530,7 @@ impl DeskDuckApp {
 
     fn persist_settings(&mut self) {
         if let Err(err) = self.settings.save_default() {
-            self.push_log(format!("Failed to save settings: {err}"));
+            self.push_log(&format!("settings: failed to save ({err})"));
         }
     }
 
@@ -493,16 +539,27 @@ impl DeskDuckApp {
         self.persist_settings();
     }
 
-    fn push_log(&mut self, line: String) {
-        self.log_lines.push_back(line);
-        while self.log_lines.len() > MAX_LOG_LINES {
-            self.log_lines.pop_front();
+    fn push_log(&mut self, line: &str) {
+        let (h, m, s) = local_time_hms();
+        let formatted = format_log_entry(h, m, s, line);
+        push_log_line(&mut self.log_lines, formatted, MAX_LOG_LINES);
+    }
+
+    fn snap_log_if_needed(&self) -> Task<Message> {
+        if self.log_auto_scroll && self.main_window.is_some() && self.active_tab == Tab::Log {
+            operation::snap_to(self.log_scroll_id.clone(), scrollable::RelativeOffset::END)
+        } else {
+            Task::none()
         }
     }
 
     fn open_or_focus_window(&mut self) -> Task<Message> {
         if let Some(id) = self.main_window {
-            Task::batch([window::minimize(id, false), window::gain_focus(id)])
+            Task::batch([
+                window::minimize(id, false),
+                window::gain_focus(id),
+                self.snap_log_if_needed(),
+            ])
         } else {
             let (id, open_task) = window::open(main_window_settings(&self.icon_rgba));
             self.main_window = Some(id);
@@ -510,16 +567,21 @@ impl DeskDuckApp {
             open_task
                 .then(|opened_id| window::run(opened_id, tint_iced_window))
                 .discard()
+                .chain(self.snap_log_if_needed())
         }
     }
 
-    fn sync_meter_demand(&self) {
-        let demand = if self.main_window.is_some() && self.active_tab == Tab::Sessions {
-            MeterDemand::Active
+    fn sync_meter_demand(&mut self) {
+        let presence = if self.main_window.is_some() {
+            WindowPresence::Open
         } else {
-            MeterDemand::Idle
+            WindowPresence::Closed
         };
-        self.coordinator.set_meter_demand(demand);
+        let next = compute_meter_demand(presence, self.active_tab);
+        if next != self.meter_demand {
+            self.meter_demand = next;
+            self.coordinator.set_meter_demand(next);
+        }
     }
 
     fn toggle_enabled(&mut self) {
@@ -548,25 +610,6 @@ fn tab_button(label: String, tab: Tab, active: Tab) -> Element<'static, Message>
         .padding([SP_2, SP_3])
         .style(theme::tab_button(highlight))
         .on_press(Message::SelectTab(tab))
-        .into()
-}
-
-fn view_placeholder_tab(title: &'static str, detail: String) -> Element<'static, Message> {
-    let card = container(
-        column![
-            text(title).font(FONT_UI_BOLD).size(TEXT_BASE),
-            text(detail).size(TEXT_SM).style(theme::muted_text),
-        ]
-        .spacing(SP_2),
-    )
-    .width(Length::Fill)
-    .padding(SP_4)
-    .style(theme::card_container);
-
-    container(card)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding([SP_3, SP_4])
         .into()
 }
 
@@ -622,4 +665,35 @@ fn daemon_event_stream() -> impl Stream<Item = DaemonEvent> {
         let event = iced::futures::StreamExt::next(&mut rx).await?;
         Some((event, Some(rx)))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use deskduck_audio::MeterDemand;
+
+    use super::{WindowPresence, compute_meter_demand};
+    use crate::tray::Tab;
+
+    #[test]
+    fn meter_demand_is_active_only_when_window_open_on_sessions_tab() {
+        assert_eq!(
+            compute_meter_demand(WindowPresence::Open, Tab::Sessions),
+            MeterDemand::Active,
+            "open window on Sessions tab must enable 10 Hz meter polling"
+        );
+        for tab in [Tab::Controls, Tab::Log, Tab::Help] {
+            assert_eq!(
+                compute_meter_demand(WindowPresence::Open, tab),
+                MeterDemand::Idle,
+                "open window on {tab:?} must disable meter demand"
+            );
+        }
+        for tab in [Tab::Controls, Tab::Sessions, Tab::Log, Tab::Help] {
+            assert_eq!(
+                compute_meter_demand(WindowPresence::Closed, tab),
+                MeterDemand::Idle,
+                "closed window on {tab:?} must disable meter demand"
+            );
+        }
+    }
 }

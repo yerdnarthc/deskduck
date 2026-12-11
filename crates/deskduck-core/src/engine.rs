@@ -168,7 +168,7 @@ impl DuckEngine {
                     normal: pending,
                 };
                 actions.push(EngineAction::Log(format!(
-                    "Recovered un-restored volume {pending:.2} for {} (saved before exit).",
+                    "restore: recovered un-restored volume {pending:.2} for {} (saved before exit)",
                     settings.target_process_name
                 )));
             } else {
@@ -289,7 +289,7 @@ impl DuckEngine {
                 self.state,
                 DuckState::Ducking | DuckState::Ducked | DuckState::Holding | DuckState::Releasing
             ) {
-                self.restore_now("Disabled — restoring target volume.", target, actions);
+                self.restore_now("disabled: restoring target volume", target, actions);
             }
             self.active_triggers.clear();
             if self.state != DuckState::Disabled {
@@ -366,14 +366,14 @@ impl DuckEngine {
             self.current_volume = normal;
             self.applied_signature.clone_from(signature);
             actions.push(EngineAction::Log(format!(
-                "Target returned at {actual:.2} — restored to {normal:.2}."
+                "restore: target returned at {actual:.2}, restored to {normal:.2}"
             )));
             self.capture = VolumeCapture::None;
             self.sync_persisted_capture(actions);
             self.emit_state_changed(actions);
         } else {
             actions.push(EngineAction::Log(format!(
-                "Target returned at {actual:.2} — leaving alone."
+                "restore: target returned at {actual:.2}, leaving alone"
             )));
             self.capture = VolumeCapture::None;
             self.sync_persisted_capture(actions);
@@ -395,7 +395,7 @@ impl DuckEngine {
             DuckState::Holding => {
                 self.set_state(DuckState::Ducked, reason, actions);
                 actions.push(EngineAction::Log(
-                    "Trigger returned during hold — staying ducked.".to_owned(),
+                    "hold: trigger returned, staying ducked".to_owned(),
                 ));
             }
             DuckState::Releasing => {
@@ -479,7 +479,7 @@ impl DuckEngine {
             if !r.is_active {
                 if self.level_latched.remove(&r.name) {
                     actions.push(EngineAction::Log(format!(
-                        "{} went inactive — unlatching.",
+                        "level: {} inactive, unlatched",
                         r.name
                     )));
                 }
@@ -489,14 +489,14 @@ impl DuckEngine {
                 if r.peak_db < release_threshold {
                     self.level_latched.remove(&r.name);
                     actions.push(EngineAction::Log(format!(
-                        "{} fell to {:.0} dB (release below {release_threshold:.0} dB).",
+                        "level: {} fell to {:.0} dB (release below {release_threshold:.0} dB)",
                         r.name, r.peak_db
                     )));
                 }
             } else if r.peak_db >= self.settings.threshold_db {
                 self.level_latched.insert(r.name.clone());
                 actions.push(EngineAction::Log(format!(
-                    "{} hit {:.0} dB (threshold {:.0} dB).",
+                    "level: {} at {:.0} dB (threshold {:.0} dB)",
                     r.name, r.peak_db, self.settings.threshold_db
                 )));
             }
@@ -546,7 +546,7 @@ impl DuckEngine {
         }
         if self.state != DuckState::Normal {
             actions.push(EngineAction::Log(
-                "Test Duck skipped — a duck cycle is already active.".to_owned(),
+                "test: skipped, duck cycle already active".to_owned(),
             ));
             return;
         }
@@ -555,7 +555,7 @@ impl DuckEngine {
         } = target
         else {
             actions.push(EngineAction::Log(format!(
-                "Test Duck: target '{}' has no audio session.",
+                "test: target '{}' has no audio session",
                 self.settings.target_process_name
             )));
             return;
@@ -571,9 +571,7 @@ impl DuckEngine {
         self.applied_signature.clear();
         self.active_triggers.clear();
         self.sync_persisted_capture(actions);
-        actions.push(EngineAction::Log(format!(
-            "Test Duck: {actual:.2} -> ducking"
-        )));
+        actions.push(EngineAction::Log(format!("test: ducking from {actual:.2}")));
 
         let target_vol = ducked_volume(actual, self.settings.duck_factor);
         self.set_state(DuckState::Ducking, "manual test".to_owned(), actions);
@@ -605,7 +603,7 @@ impl DuckEngine {
             };
             self.sync_persisted_capture(actions);
             actions.push(EngineAction::Log(
-                "Exiting with target missing — restore pending.".to_owned(),
+                "exit: target missing, restore pending".to_owned(),
             ));
             return;
         }
@@ -618,7 +616,9 @@ impl DuckEngine {
         self.capture = VolumeCapture::None;
         self.applied_signature.clear();
         self.sync_persisted_capture(actions);
-        actions.push(EngineAction::Log(format!("Restored {normal:.2} on exit.")));
+        actions.push(EngineAction::Log(format!(
+            "exit: restored volume to {normal:.2}"
+        )));
     }
 
     fn handle_tick(&mut self, now: Instant, actions: &mut Vec<EngineAction>) {
@@ -678,7 +678,7 @@ impl DuckEngine {
                 actions,
             );
             actions.push(EngineAction::Log(
-                "Trigger active but target has no session — waiting for target.".to_owned(),
+                "duck: trigger active, waiting for target session".to_owned(),
             ));
             return;
         };
@@ -694,7 +694,7 @@ impl DuckEngine {
 
         let target_vol = ducked_volume(actual, self.settings.duck_factor);
         actions.push(EngineAction::Log(format!(
-            "{} volume: {actual:.2} -> {target_vol:.2}",
+            "duck: {} volume {actual:.2} to {target_vol:.2}",
             self.settings.target_process_name
         )));
         self.set_state(DuckState::Ducking, reason, actions);
@@ -719,7 +719,7 @@ impl DuckEngine {
         self.current_volume = actual;
         signature.clone_into(&mut self.applied_signature);
         actions.push(EngineAction::Log(format!(
-            "{} returned quiet — ducking from retained {normal:.2}.",
+            "duck: {} returned quiet, ducking from retained {normal:.2}",
             self.settings.target_process_name
         )));
         self.sync_persisted_capture(actions);
@@ -791,7 +791,7 @@ impl DuckEngine {
                     };
                     self.sync_persisted_capture(actions);
                     actions.push(EngineAction::Log(format!(
-                        "Target missing — will restore {normal:.2} when it returns."
+                        "restore: target missing, will restore {normal:.2} when it returns"
                     )));
                 } else {
                     self.capture = VolumeCapture::None;
@@ -801,11 +801,9 @@ impl DuckEngine {
                 self.set_state(DuckState::Normal, String::new(), actions);
                 if self.test_phase == TestPhase::Release {
                     self.test_phase = TestPhase::None;
-                    actions.push(EngineAction::Log(
-                        "Test Duck complete — restored.".to_owned(),
-                    ));
+                    actions.push(EngineAction::Log("test: restored".to_owned()));
                 } else {
-                    actions.push(EngineAction::Log("Restored.".to_owned()));
+                    actions.push(EngineAction::Log("release: restored".to_owned()));
                 }
             }
             DuckState::Normal | DuckState::Ducked | DuckState::Holding | DuckState::Disabled => {}
@@ -814,14 +812,14 @@ impl DuckEngine {
 
     fn start_hold(&mut self, now: Instant, actions: &mut Vec<EngineAction>) {
         let hold_reason = match self.settings.trigger_mode {
-            TriggerMode::Level => "all triggers below threshold — holding",
-            TriggerMode::Activity => "all triggers inactive — holding",
+            TriggerMode::Level => "all triggers below threshold (holding)",
+            TriggerMode::Activity => "all triggers inactive (holding)",
         };
         self.set_state(DuckState::Holding, hold_reason.to_owned(), actions);
         let hold_ms = u64::from(self.settings.hold_milliseconds).max(1);
         self.hold_until = Some(now + Duration::from_millis(hold_ms));
         actions.push(EngineAction::Log(format!(
-            "Hold started: {} ms",
+            "hold: waiting {} ms",
             self.settings.hold_milliseconds
         )));
     }
@@ -830,7 +828,7 @@ impl DuckEngine {
         if self.test_phase == TestPhase::Hold {
             self.test_phase = TestPhase::Release;
             let normal = self.capture.normal().unwrap_or(self.current_volume);
-            actions.push(EngineAction::Log("Test Duck: restoring".to_owned()));
+            actions.push(EngineAction::Log("test: restoring".to_owned()));
             self.set_state(DuckState::Releasing, "manual test".to_owned(), actions);
             self.start_ramp(
                 now,
@@ -848,7 +846,7 @@ impl DuckEngine {
         };
 
         actions.push(EngineAction::Log(format!(
-            "Hold completed — restoring {:.2} -> {normal:.2}",
+            "release: restoring volume {:.2} to {normal:.2}",
             self.current_volume
         )));
         self.set_state(DuckState::Releasing, "restoring volume".to_owned(), actions);
@@ -875,7 +873,7 @@ impl DuckEngine {
                 };
                 self.sync_persisted_capture(actions);
                 actions.push(EngineAction::Log(
-                    "Disabled with target missing — restore pending.".to_owned(),
+                    "disabled: target missing, restore pending".to_owned(),
                 ));
             } else {
                 actions.push(EngineAction::SetTargetVolume {

@@ -46,6 +46,8 @@ Optional supply-chain check: `cargo audit`. (`cargo hack`, `cargo udeps`, and `c
 - Keep `Shadow::default()` (transparent) on all containers and widgets: `iced_tiny_skia 0.14.1` draws non-transparent shadows with `clip_mask: None`, causing unclipped darkening on scroll and partial repaints (guarded by `theme::tests::all_styles_keep_transparent_shadows`).
 - Use `iced`'s `image-without-codecs` feature for `image::Handle::from_rgba`; extract Win32 `HWND` via `window::run(id, |w| ...).discard()` + `RawWindowHandle::Win32`.
 - `iced_tiny_skia` uses grayscale AA (no ClearType); pair `Jost` Medium (500) / Bold (700) with `Iosevka Extended` (`Stretch::Expanded`).
+- Keep table headers inside the same container and padding as rows, set `text::Wrapping::None` on fixed single-line numeric/status cells, and pair status colors with a text cue.
+- Log lines use plain ASCII `<tag>: <lowercase message>` with no em-dashes, arrows, or trailing periods; UI and Help prose uses plain punctuation without em-dashes.
 - UI visual verification is manual on Windows (`target\release\deskduck.exe`); skip `iced-remote` headless setup.
 
 ## Pre-commit hook

@@ -74,7 +74,7 @@ fn startup_recovers_matching_pending_restore_and_clears_mismatched_target() {
     assert!(
         actions
             .iter()
-            .any(|a| matches!(a, EngineAction::Log(msg) if msg.contains("Recovered un-restored volume 0.80"))),
+            .any(|a| matches!(a, EngineAction::Log(msg) if msg.contains("recovered un-restored volume 0.80"))),
         "expected recovery log, got {actions:?}"
     );
     assert_eq!(persisted_settings(&actions), Vec::<&AppSettings>::new());

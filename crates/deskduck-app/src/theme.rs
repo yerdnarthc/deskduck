@@ -4,7 +4,7 @@
 use iced::border::Radius;
 use iced::theme::Palette;
 use iced::widget::{
-    button, checkbox, container, radio, scrollable, slider, text, text_input, toggler,
+    button, checkbox, container, radio, rule, scrollable, slider, text, text_input, toggler,
 };
 use iced::{Background, Border, Color, Font, Shadow, Theme, font};
 
@@ -63,6 +63,8 @@ pub(crate) const TEXT_FAINT: Color = iced::color!(0x0092_8374);
 pub(crate) const ACCENT: Color = iced::color!(0x00FA_AC43);
 pub(crate) const ACCENT_HOVER: Color = iced::color!(0x00FA_BD2F);
 pub(crate) const ACCENT_PRESSED: Color = iced::color!(0x00D7_9921);
+pub(crate) const ACCENT_SOFT: Color = iced::color!(0x00FA_AC43, 0.18);
+pub(crate) const ACCENT_SOFT_BORDER: Color = iced::color!(0x00FA_AC43, 0.35);
 pub(crate) const DANGER: Color = iced::color!(0x00FB_4934);
 pub(crate) const SUCCESS: Color = iced::color!(0x00B8_BB26);
 
@@ -71,6 +73,13 @@ pub(crate) const SUCCESS: Color = iced::color!(0x00B8_BB26);
 pub(crate) enum TabHighlight {
     Active,
     Inactive,
+}
+
+/// Whether a session row is currently causing the target to duck.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SessionRowHighlight {
+    Normal,
+    CausingDuck,
 }
 
 /// Visual tone for the Status Hero indicator dot.
@@ -149,6 +158,52 @@ pub(crate) fn list_box_container(_theme: &Theme) -> container::Style {
     }
 }
 
+pub(crate) fn table_header_container(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(SURFACE)),
+        border: Border {
+            color: SURFACE_RAISED,
+            width: 1.0,
+            radius: Radius::new(6.0),
+        },
+        ..container::Style::default()
+    }
+}
+
+pub(crate) fn session_row_container(
+    highlight: SessionRowHighlight,
+) -> impl Fn(&Theme) -> container::Style {
+    move |_theme: &Theme| match highlight {
+        SessionRowHighlight::CausingDuck => container::Style {
+            background: Some(Background::Color(ACCENT_SOFT)),
+            border: Border {
+                color: ACCENT_SOFT_BORDER,
+                width: 1.0,
+                radius: Radius::new(4.0),
+            },
+            ..container::Style::default()
+        },
+        SessionRowHighlight::Normal => container::Style {
+            background: None,
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 1.0,
+                radius: Radius::new(4.0),
+            },
+            ..container::Style::default()
+        },
+    }
+}
+
+pub(crate) fn rule_style(_theme: &Theme) -> rule::Style {
+    rule::Style {
+        color: SURFACE_RAISED,
+        radius: Radius::new(0.0),
+        fill_mode: rule::FillMode::Full,
+        snap: true,
+    }
+}
+
 pub(crate) fn status_dot_style(tone: StatusDotTone) -> impl Fn(&Theme) -> container::Style {
     let color = match tone {
         StatusDotTone::Active => ACCENT,
@@ -175,6 +230,18 @@ pub(crate) fn muted_text(_theme: &Theme) -> text::Style {
 pub(crate) fn accent_text(_theme: &Theme) -> text::Style {
     text::Style {
         color: Some(ACCENT),
+    }
+}
+
+pub(crate) fn success_text(_theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(SUCCESS),
+    }
+}
+
+pub(crate) fn faint_text(_theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(TEXT_FAINT),
     }
 }
 
@@ -451,9 +518,10 @@ mod tests {
     use iced::widget::{button, scrollable};
 
     use super::{
-        StatusDotTone, TabHighlight, app_scrollable, card_container, dropdown_row_button,
-        gruvbox_theme, header_bar_container, hero_container, list_box_container, primary_button,
-        secondary_button, status_dot_style, tab_button,
+        SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, card_container,
+        dropdown_row_button, gruvbox_theme, header_bar_container, hero_container,
+        list_box_container, primary_button, secondary_button, session_row_container,
+        status_dot_style, tab_button, table_header_container,
     };
 
     #[test]
@@ -476,6 +544,19 @@ mod tests {
             "list_box_container",
             list_box_container(&theme).shadow.color.a,
         );
+        assert_no_shadow(
+            "table_header_container",
+            table_header_container(&theme).shadow.color.a,
+        );
+        for highlight in [
+            SessionRowHighlight::Normal,
+            SessionRowHighlight::CausingDuck,
+        ] {
+            assert_no_shadow(
+                "session_row_container",
+                session_row_container(highlight)(&theme).shadow.color.a,
+            );
+        }
 
         for tone in [
             StatusDotTone::Active,
