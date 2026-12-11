@@ -392,7 +392,7 @@ impl DeskDuckApp {
 
         let help_tab = tooltip(
             tab_button("?".to_owned(), Tab::Help, self.active_tab),
-            container(text("Help — how to use DeskDuck").size(TEXT_XS))
+            container(text("Help: how to use DeskDuck").size(TEXT_XS))
                 .padding([SP_1, SP_2])
                 .style(theme::card_container),
             tooltip::Position::Bottom,
@@ -530,7 +530,7 @@ impl DeskDuckApp {
 
     fn persist_settings(&mut self) {
         if let Err(err) = self.settings.save_default() {
-            self.push_log(&format!("Failed to save settings: {err}"));
+            self.push_log(&format!("settings: failed to save ({err})"));
         }
     }
 

@@ -224,7 +224,7 @@ impl AudioWorker {
                 self.adopt_new_sessions();
                 if self.sessions.len() != before {
                     self.emit_log(format!(
-                        "Session created ({} tracked).",
+                        "audio: session added ({} tracked)",
                         self.sessions.len()
                     ));
                 }
@@ -291,7 +291,7 @@ impl AudioWorker {
         let enumerator = match result {
             Ok(enumerator) => enumerator,
             Err(err) => {
-                self.emit_log(format!("Failed to create MMDeviceEnumerator: {err}"));
+                self.emit_log(format!("audio: failed to create MMDeviceEnumerator: {err}"));
                 return;
             }
         };
@@ -301,7 +301,7 @@ impl AudioWorker {
         // SAFETY: `enumerator` and `client` are valid COM interfaces on this MTA thread.
         if let Err(err) = unsafe { enumerator.RegisterEndpointNotificationCallback(&client) } {
             self.emit_log(format!(
-                "Failed to register endpoint notification callback: {err}"
+                "audio: failed to register endpoint notification callback: {err}"
             ));
         } else {
             self.device_client = Some(client);
@@ -320,7 +320,7 @@ impl AudioWorker {
             Ok(device) => device,
             Err(err) => {
                 NO_DEVICE_NAME.clone_into(&mut self.device_name);
-                self.emit_log(format!("No default render device found: {err}"));
+                self.emit_log(format!("audio: no default render device found: {err}"));
                 return;
             }
         };
@@ -332,7 +332,7 @@ impl AudioWorker {
             Err(err) => {
                 NO_DEVICE_NAME.clone_into(&mut self.device_name);
                 self.emit_log(format!(
-                    "Failed to activate IAudioSessionManager2 on {friendly_name}: {err}"
+                    "audio: failed to activate IAudioSessionManager2 on {friendly_name}: {err}"
                 ));
                 return;
             }
@@ -343,7 +343,7 @@ impl AudioWorker {
         // SAFETY: `manager` and `notif` are valid COM interfaces on this MTA thread.
         if let Err(err) = unsafe { manager.RegisterSessionNotification(&notif) } {
             self.emit_log(format!(
-                "Failed to register session notification on {friendly_name}: {err}"
+                "audio: failed to register session notification on {friendly_name}: {err}"
             ));
         } else {
             self.session_notif = Some(notif);
@@ -355,7 +355,7 @@ impl AudioWorker {
 
         self.adopt_new_sessions();
         self.emit_log(format!(
-            "Monitoring '{friendly_name}' ({} sessions).",
+            "audio: monitoring \"{friendly_name}\" ({} sessions)",
             self.sessions.len()
         ));
     }
@@ -370,7 +370,7 @@ impl AudioWorker {
             self.best_effort_restore_on_old_endpoint(&target, normal);
         }
 
-        self.emit_log("Default audio render device changed; switching endpoint.".to_owned());
+        self.emit_log("audio: default render device changed, switching endpoint".to_owned());
         self.teardown_endpoint();
         self.init_default_endpoint();
         self.finalize_new_endpoint(now);
@@ -387,7 +387,7 @@ impl AudioWorker {
     }
 
     fn reinitialize_endpoint(&mut self, now: Instant) {
-        self.emit_log("Audio endpoint invalidated; re-initializing WASAPI.".to_owned());
+        self.emit_log("audio: endpoint invalidated, reinitializing WASAPI".to_owned());
         self.teardown_endpoint();
         self.init_default_endpoint();
         self.finalize_new_endpoint(now);
