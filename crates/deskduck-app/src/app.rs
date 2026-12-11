@@ -5,7 +5,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use deskduck_audio::{AudioEvent, AudioSessionSnapshot, MeterDemand};
+use deskduck_audio::{AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
 use iced::futures::Stream;
 use iced::futures::channel::mpsc::UnboundedReceiver;
@@ -382,7 +382,12 @@ impl DeskDuckApp {
     }
 
     fn view_tab_bar(&self) -> Element<'_, Message> {
-        let sessions_label = format!("Sessions ({})", self.sessions.len());
+        let active_sessions = self
+            .sessions
+            .iter()
+            .filter(|s| s.state != SessionState::Expired)
+            .count();
+        let sessions_label = format!("Sessions ({active_sessions})");
         let log_label = format!("Log ({})", self.log_lines.len());
 
         let help_tab = tooltip(
@@ -430,7 +435,7 @@ impl DeskDuckApp {
                 self.target_picker_open = false;
                 let task = self.open_or_focus_window();
                 self.sync_meter_demand();
-                Task::batch([task, self.snap_log_if_needed()])
+                task
             }
             TrayAction::ToggleEnabled => {
                 self.toggle_enabled();
@@ -466,8 +471,8 @@ impl DeskDuckApp {
             } => {
                 self.device_name = device_name;
                 self.discovered_apps = discover_apps(&sessions);
-                for app in &self.discovered_apps {
-                    if let Some(path) = app.exe_path.as_deref() {
+                for session in &sessions {
+                    if let Some(path) = session.exe_path.as_deref() {
                         let _ = self.icon_cache.get_or_load(path);
                     }
                 }
@@ -550,7 +555,11 @@ impl DeskDuckApp {
 
     fn open_or_focus_window(&mut self) -> Task<Message> {
         if let Some(id) = self.main_window {
-            Task::batch([window::minimize(id, false), window::gain_focus(id)])
+            Task::batch([
+                window::minimize(id, false),
+                window::gain_focus(id),
+                self.snap_log_if_needed(),
+            ])
         } else {
             let (id, open_task) = window::open(main_window_settings(&self.icon_rgba));
             self.main_window = Some(id);
@@ -558,6 +567,7 @@ impl DeskDuckApp {
             open_task
                 .then(|opened_id| window::run(opened_id, tint_iced_window))
                 .discard()
+                .chain(self.snap_log_if_needed())
         }
     }
 

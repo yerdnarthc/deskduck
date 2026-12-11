@@ -3,11 +3,11 @@
 //! roles (`TARGET` / `TRIGGER`), and soft amber duck-trigger highlighting.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use deskduck_audio::{AudioSessionSnapshot, SILENCE_FLOOR_DB, SessionState};
 use deskduck_core::{AppSettings, ProcessName};
-use iced::widget::{Space, column, container, image, row, scrollable, text};
+use iced::widget::{Space, column, container, image, row, rule, scrollable, text};
 use iced::{Alignment, Element, Length};
 
 use crate::app::Message;
@@ -16,11 +16,11 @@ use crate::theme::{
     self, FONT_MONO, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, SessionRowHighlight, TEXT_SM, TEXT_XS,
 };
 
-const ICON_COL_WIDTH: f32 = 20.0;
-const PID_COL_WIDTH: f32 = 52.0;
-const STATE_COL_WIDTH: f32 = 64.0;
-const LEVEL_COL_WIDTH: f32 = 58.0;
-const ROLE_COL_WIDTH: f32 = 64.0;
+const ICON_COL_WIDTH: f32 = 18.0;
+const PID_COL_WIDTH: f32 = 44.0;
+const STATE_COL_WIDTH: f32 = 56.0;
+const LEVEL_COL_WIDTH: f32 = 52.0;
+const ROLE_COL_WIDTH: f32 = 58.0;
 
 /// Role badge for a session row (`TARGET` takes precedence over `TRIGGER`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,13 +42,13 @@ impl SessionRole {
 
 /// View-model row for one live Windows audio session.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SessionRow {
-    pub(crate) process_name: String,
+pub(crate) struct SessionRow<'a> {
+    pub(crate) process_name: &'a str,
     pub(crate) pid: u32,
     pub(crate) state: SessionState,
     pub(crate) level_text: String,
     pub(crate) role: SessionRole,
-    pub(crate) exe_path: Option<PathBuf>,
+    pub(crate) exe_path: Option<&'a Path>,
     pub(crate) is_causing_duck: bool,
 }
 
@@ -98,11 +98,11 @@ fn apply_meter_updates_by<T>(
 }
 
 /// Builds display rows for the `Sessions` tab from live WASAPI snapshots.
-pub(crate) fn build_session_rows(
-    sessions: &[AudioSessionSnapshot],
+pub(crate) fn build_session_rows<'a>(
+    sessions: &'a [AudioSessionSnapshot],
     settings: &AppSettings,
     active_triggers: &HashSet<ProcessName>,
-) -> Vec<SessionRow> {
+) -> Vec<SessionRow<'a>> {
     build_session_rows_from_iter(
         sessions.iter().map(|s| SessionRowInput {
             process_name: &s.process_name,
@@ -130,7 +130,7 @@ fn build_session_rows_from_iter<'a>(
     sessions: impl IntoIterator<Item = SessionRowInput<'a>>,
     settings: &AppSettings,
     active_triggers: &HashSet<ProcessName>,
-) -> Vec<SessionRow> {
+) -> Vec<SessionRow<'a>> {
     let configured_triggers: HashSet<&ProcessName> = settings.trigger_processes.iter().collect();
 
     sessions
@@ -147,15 +147,17 @@ fn build_session_rows_from_iter<'a>(
                 SessionRole::None
             };
 
-            let is_causing_duck = !s.is_system_sounds && active_triggers.contains(s.process_name);
+            let is_causing_duck = !s.is_system_sounds
+                && s.state == SessionState::Active
+                && active_triggers.contains(s.process_name);
 
             SessionRow {
-                process_name: s.process_name.as_str().to_owned(),
+                process_name: s.process_name.as_str(),
                 pid: s.pid,
                 state: s.state,
                 level_text: format_level_db(s.peak_db),
                 role,
-                exe_path: s.exe_path.map(Path::to_path_buf),
+                exe_path: s.exe_path,
                 is_causing_duck,
             }
         })
@@ -200,11 +202,11 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
                 .style(theme::muted_text)
                 .width(ROLE_COL_WIDTH),
         ]
-        .spacing(SP_2)
+        .spacing(SP_1)
         .align_y(Alignment::Center),
     )
     .width(Length::Fill)
-    .padding([SP_2, SP_2])
+    .padding([SP_1, SP_2])
     .style(theme::table_header_container);
 
     let list_content: Element<'a, Message> = if rows.is_empty() {
@@ -225,17 +227,24 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
     };
 
     let list_box = container(
-        scrollable(list_content)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(theme::app_scrollable),
+        column![
+            header,
+            rule::horizontal(1).style(theme::rule_style),
+            scrollable(list_content)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(theme::app_scrollable),
+        ]
+        .spacing(SP_1)
+        .width(Length::Fill)
+        .height(Length::Fill),
     )
     .width(Length::Fill)
     .height(Length::Fill)
     .padding(SP_2)
     .style(theme::list_box_container);
 
-    let content = column![caption, header, list_box]
+    let content = column![caption, list_box]
         .spacing(SP_2)
         .width(Length::Fill)
         .height(Length::Fill);
@@ -247,10 +256,9 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
         .into()
 }
 
-fn view_session_row<'a>(item: SessionRow, icon_cache: &AppIconCache) -> Element<'a, Message> {
+fn view_session_row<'a>(item: SessionRow<'a>, icon_cache: &AppIconCache) -> Element<'a, Message> {
     let icon_widget: Element<'a, Message> = item
         .exe_path
-        .as_deref()
         .and_then(|path| icon_cache.get(path))
         .map_or_else(
             || Space::new().width(16.0).height(16.0).into(),
@@ -322,7 +330,7 @@ fn view_session_row<'a>(item: SessionRow, icon_cache: &AppIconCache) -> Element<
             level_widget,
             role_widget,
         ]
-        .spacing(SP_2)
+        .spacing(SP_1)
         .align_y(Alignment::Center),
     )
     .width(Length::Fill)
