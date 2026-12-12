@@ -1,11 +1,13 @@
 //! Pure domain-to-UI helpers and the `Controls` tab view (Status Hero, Target
-//! app selector, Trigger checklist, Detection mode, and Duck amount).
+//! app selector, Trigger checklist, Detection mode, Duck amount, and timing).
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use deskduck_audio::{AudioSessionSnapshot, SessionState};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
+use iced::advanced::widget::{self, operation::focusable};
+use iced::widget::operation;
 use iced::widget::{
     Space, button, checkbox, column, container, image, mouse_area, radio, row, scrollable, slider,
     text, text_input, toggler,
@@ -14,11 +16,26 @@ use iced::{Alignment, Element, Length, mouse};
 
 use crate::app::Message;
 use crate::app_icons::AppIconCache;
+use crate::rotary_knob::{Timing, knob};
 use crate::theme::{
     self, FONT_MONO_BOLD, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, StatusDotTone, TEXT_BASE, TEXT_SM,
     TEXT_XL, TEXT_XS,
 };
 use crate::tray::status_label;
+
+const CONTROLS_SCROLL: &str = "controls-scroll";
+const TARGET_INPUT: &str = "target-input";
+
+// The target editor and timing controls are at opposite ends of the scroll area.
+pub(crate) fn reveal_focus() -> iced::Task<Message> {
+    widget::operate(focusable::find_focused()).then(|id| {
+        if id == widget::Id::new(TARGET_INPUT) {
+            operation::snap_to(CONTROLS_SCROLL, operation::RelativeOffset::START)
+        } else {
+            operation::snap_to_end(CONTROLS_SCROLL)
+        }
+    })
+}
 
 const DEFAULT_TARGET_NAME: &str = "Spotify";
 const THRESHOLD_MIN_DB: i32 = -60;
@@ -230,7 +247,7 @@ pub(crate) struct ControlsViewState<'a> {
 }
 
 /// Renders the full `Controls` tab (Status Hero, Target picker, Trigger checklist,
-/// Detection mode, and Duck amount).
+/// Detection mode, Duck amount, and timing).
 pub(crate) fn view_controls<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
     let hero = view_status_hero(state);
     let target_card = view_target_section(state);
@@ -242,6 +259,7 @@ pub(crate) fn view_controls<'a>(state: &ControlsViewState<'a>) -> Element<'a, Me
         .padding([SP_3, SP_4]);
 
     scrollable(content)
+        .id(CONTROLS_SCROLL)
         .height(Length::Fill)
         .style(theme::app_scrollable)
         .into()
@@ -323,6 +341,7 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
 
     let input_row = row![
         text_input("Process name, e.g. Spotify", state.target_input)
+            .id(TARGET_INPUT)
             .on_input(Message::TargetInputChanged)
             .on_submit(Message::TargetInputSubmitted)
             .padding([SP_2, SP_3])
@@ -555,20 +574,19 @@ fn view_loudness_section(settings: &AppSettings) -> Element<'_, Message> {
     .step(1u8)
     .style(theme::app_slider);
 
-    let timing_summary = row![
-        text("Timing:").size(TEXT_XS).style(theme::muted_text),
-        text(format!(
-            "A {} ms  |  H {} ms  |  R {} ms",
-            settings.attack_milliseconds, settings.hold_milliseconds, settings.release_milliseconds
-        ))
-        .font(FONT_MONO_BOLD)
-        .size(TEXT_XS)
-        .style(theme::muted_text),
-    ]
-    .spacing(SP_2)
-    .align_y(Alignment::Center);
+    let timings = row![
+        knob(Timing::Attack, settings.attack_milliseconds),
+        knob(Timing::Hold, settings.hold_milliseconds),
+        knob(Timing::Release, settings.release_milliseconds),
+    ];
 
-    container(column![header, label_row, duck_slider, timing_summary].spacing(SP_2))
+    let hint = text("Shift-drag for fine control. Double-click to reset.")
+        .size(TEXT_XS)
+        .style(theme::muted_text)
+        .width(Length::Fill)
+        .center();
+
+    container(column![header, label_row, duck_slider, timings, hint].spacing(SP_2))
         .width(Length::Fill)
         .padding(SP_4)
         .style(theme::card_container)

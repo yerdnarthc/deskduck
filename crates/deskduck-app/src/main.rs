@@ -6,6 +6,7 @@ mod controls;
 mod dark_mode;
 mod help;
 mod log_view;
+mod rotary_knob;
 mod session_end;
 mod sessions;
 mod shutdown;
