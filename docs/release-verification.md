@@ -30,8 +30,7 @@ Two temporary apps played silent streams on the default output. One reported its
 | Disconnect and reconnect the headset with streams reopening on the default endpoint | Four switches between headset and speakers kept the target at 11.25%. The trigger returned during Hold each time. Stopping it restored 45% |
 | Repeat with streams that stay inactive after device loss | DeskDuck released the duck after Hold |
 | Send `WM_QUERYENDSESSION` and confirmed `WM_ENDSESSION` to the test process's hidden session listener while ducked | Both tray and visible-window runs restored 11.25% to 45% and cleared the pending record. The tray process was still present at five seconds and later exited after another launch signal. The visible-window run exited within five seconds |
-
-A real Windows sign-out or shutdown remains unverified. On a test desktop, start a duck, sign out normally, then confirm the original mixer level and cleared pending record before starting DeskDuck again.
+| Sign out of Windows while Spotify is ducked, then sign back in | The tester confirmed that Windows Volume Mixer showed Spotify back at its original 80% |
 
 ## Desktop and compatibility
 

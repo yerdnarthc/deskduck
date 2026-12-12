@@ -49,7 +49,7 @@ cargo build --release
 .\target\release\DeskDuck.exe
 ```
 
-Only `DeskDuck.exe` needs to be copied. Fonts and the tray image are embedded. The release profile enables LTO, uses one code generation unit, strips symbols and aborts on panic. See the [Windows verification notes](docs/release-verification.md) for measurements and outstanding checks.
+Only `DeskDuck.exe` needs to be copied. Fonts and the tray image are embedded. The release profile enables LTO, uses one code generation unit, strips symbols and aborts on panic. See the [Windows verification notes](docs/release-verification.md) for measurements and test results.
 
 ## Workspace
 
