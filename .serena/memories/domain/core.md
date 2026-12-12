@@ -1,0 +1,3 @@
+# crates/deskduck-core
+- Forbid unsafe code. Keep engine.rs deterministic and OS-free. DuckEngine consumes events with monotonic timestamps and emits actions. Holding delays release after triggers become inactive.
+- process_name.rs owns process naming. settings.rs preserves v1.0.1-beta PascalCase JSON and atomic saves to `%APPDATA%\DeskDuck\settings.json`. For parity sources see `mem:suggested_commands`.
