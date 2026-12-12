@@ -48,7 +48,7 @@ impl From<bool> for EnabledState {
 }
 
 /// Main window tabs reachable from both the top tab strip and the tray menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Tab {
     Controls,
     Sessions,

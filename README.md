@@ -8,18 +8,18 @@ This branch contains the **Rust 2.0.0-alpha.1** build for Windows x64. For the e
 
 ## Try it
 
-1. Run `DeskDuck.exe`. On **Controls**, pick your music app under **What to duck**, or type its process name with or without `.exe` and click **Apply**.
-2. Play sound in the apps that should interrupt your music. Check them under **When to duck**. A browser trigger covers the whole process, including other tabs.
-3. Turn on **Enabled** and click **Test Duck**. With **Duck to** at 25%, a music session at 80% drops to 20% and returns to 80%.
+1. Run `DeskDuck.exe`. On **Controls**, pick your music app under **Music app**, or type its process name with or without `.exe` and click **Apply**.
+2. Play sound in the apps that should interrupt your music. Check them under **Trigger apps**. A browser trigger covers the whole process, including other tabs.
+3. Set the switch to **Enabled** and click **Test Duck**. With **Duck to** at 25%, a music session at 80% drops to 20% and returns to 80%.
 4. Close the window to keep monitoring in the tray. Double-click the icon or run the executable again to reopen the same instance. Right-click for shortcuts or **Exit DeskDuck**.
 
 ## Controls
 
-The Gruvbox Dark interface puts controls, live sessions, the event log and help in one window. The screenshots show two views of **Controls** during a test with silent audio sessions.
+**Controls** shows the current state, music volume, trigger apps and timing together. Use **Ctrl+Tab** or **Ctrl+Shift+Tab** to switch tabs. On Controls, use **Tab** or **Shift+Tab** to move between the music app field and the knobs.
 
 <p>
-  <img src="docs/screenshots/controls.jpg" width="46%" alt="Controls showing DuckMusic15 at 20% while DuckTrigger15 is active">
-  <img src="docs/screenshots/timing.jpg" width="46%" alt="Controls scrolled down to the duck percentage and Attack, Hold and Release knobs">
+  <img src="docs/screenshots/controls.png" width="46%" alt="Controls with Session activity selected and all three timing knobs visible">
+  <img src="docs/screenshots/sessions.png" width="46%" alt="Live sessions with Spotify marked as the target">
 </p>
 
 **Session activity** responds whenever Windows marks a trigger session active, even if it is silent. If the music stays quiet, check **Sessions** for an app that keeps its stream open. Switch to **Audio level** to duck only above a threshold. For example, at −27 dBFS the trigger releases 3 dB lower, at −30 dBFS. Watch the live meters to choose a cutoff.
@@ -32,7 +32,7 @@ The Gruvbox Dark interface puts controls, live sessions, the event log and help 
 
 Drag vertically, hold Shift for finer adjustments, or use the wheel. With a knob focused, use the arrow keys for small steps, Page Up or Page Down for 10% jumps, and Home or End for the limits. Double-click to reset.
 
-**Sessions** shows app icons, process IDs, session state, level and role. **Log** keeps the last 300 events, including volume recovery decisions. **?** opens the built-in help.
+**Sessions** shows app icons, process IDs, session state, level and role. **Log** keeps the last 300 events, including volume recovery decisions. **Help** covers setup, detection modes and volume recovery. See the [redesign measurements](docs/issue-22.md) for the before and after comparison.
 
 ## Settings and volume recovery
 

@@ -49,7 +49,6 @@ pub(crate) const TEXT_XS: f32 = 13.0;
 pub(crate) const TEXT_SM: f32 = 14.0;
 pub(crate) const TEXT_BASE: f32 = 15.0;
 pub(crate) const TEXT_XL: f32 = 22.0;
-pub(crate) const TEXT_TITLE: f32 = 26.0;
 
 // Gruvbox Dark palette + #FAAC43 amber accent
 pub(crate) const BG_HARD: Color = iced::color!(0x001D_2021);
@@ -111,37 +110,6 @@ pub(crate) fn gruvbox_theme() -> Theme {
 pub(crate) fn header_bar_container(_theme: &Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(BG_HARD)),
-        border: Border {
-            color: SURFACE,
-            width: 1.0,
-            radius: Radius::new(0.0),
-        },
-        ..container::Style::default()
-    }
-}
-
-pub(crate) fn hero_container(_theme: &Theme) -> container::Style {
-    // Keep Shadow::default() (transparent): iced_tiny_skia 0.14.1 draws shadows
-    // without a clip_mask, causing unclipped darkening on scroll and partial repaints.
-    container::Style {
-        background: Some(Background::Color(SURFACE)),
-        border: Border {
-            color: BORDER_COLOR,
-            width: 1.0,
-            radius: Radius::new(8.0),
-        },
-        ..container::Style::default()
-    }
-}
-
-pub(crate) fn card_container(_theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(SURFACE)),
-        border: Border {
-            color: SURFACE_RAISED,
-            width: 1.0,
-            radius: Radius::new(8.0),
-        },
         ..container::Style::default()
     }
 }
@@ -152,18 +120,6 @@ pub(crate) fn list_box_container(_theme: &Theme) -> container::Style {
         border: Border {
             color: Color::TRANSPARENT,
             width: 0.0,
-            radius: Radius::new(6.0),
-        },
-        ..container::Style::default()
-    }
-}
-
-pub(crate) fn table_header_container(_theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(SURFACE)),
-        border: Border {
-            color: SURFACE_RAISED,
-            width: 1.0,
             radius: Radius::new(6.0),
         },
         ..container::Style::default()
@@ -245,12 +201,6 @@ pub(crate) fn faint_text(_theme: &Theme) -> text::Style {
     }
 }
 
-pub(crate) fn section_header_text(_theme: &Theme) -> text::Style {
-    text::Style {
-        color: Some(TEXT_MUTED),
-    }
-}
-
 pub(crate) fn tab_button(
     highlight: TabHighlight,
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
@@ -273,9 +223,7 @@ pub(crate) fn tab_button(
                 (SURFACE, TEXT_PRIMARY, BORDER_COLOR)
             }
             (TabHighlight::Inactive, button::Status::Disabled) => (BG_HARD, TEXT_FAINT, SURFACE),
-            (TabHighlight::Inactive, button::Status::Active) => {
-                (SURFACE, TEXT_MUTED, SURFACE_RAISED)
-            }
+            (TabHighlight::Inactive, button::Status::Active) => (BG_HARD, TEXT_MUTED, BG_HARD),
         };
         button::Style {
             background: Some(Background::Color(bg)),
@@ -518,10 +466,9 @@ mod tests {
     use iced::widget::{button, scrollable};
 
     use super::{
-        SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, card_container,
-        dropdown_row_button, gruvbox_theme, header_bar_container, hero_container,
-        list_box_container, primary_button, secondary_button, session_row_container,
-        status_dot_style, tab_button, table_header_container,
+        SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, dropdown_row_button,
+        gruvbox_theme, header_bar_container, list_box_container, primary_button, secondary_button,
+        session_row_container, status_dot_style, tab_button,
     };
 
     #[test]
@@ -538,15 +485,9 @@ mod tests {
             "header_bar_container",
             header_bar_container(&theme).shadow.color.a,
         );
-        assert_no_shadow("hero_container", hero_container(&theme).shadow.color.a);
-        assert_no_shadow("card_container", card_container(&theme).shadow.color.a);
         assert_no_shadow(
             "list_box_container",
             list_box_container(&theme).shadow.color.a,
-        );
-        assert_no_shadow(
-            "table_header_container",
-            table_header_container(&theme).shadow.color.a,
         );
         for highlight in [
             SessionRowHighlight::Normal,

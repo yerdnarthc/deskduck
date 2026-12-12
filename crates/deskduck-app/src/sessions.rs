@@ -179,15 +179,14 @@ fn build_session_rows_from_iter<'a>(
 pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Message> {
     let rows = build_session_rows(state.sessions, state.settings, state.active_triggers);
 
-    let caption =
-        text("Live Windows audio sessions. Highlighted rows are currently ducking the target.")
-            .size(TEXT_XS)
-            .style(theme::muted_text);
+    let caption = text("Highlighted apps are lowering the music volume.")
+        .size(TEXT_XS)
+        .style(theme::muted_text);
 
     let header = container(
         row![
             Space::new().width(ICON_COL_WIDTH),
-            text("Application")
+            text("App")
                 .font(FONT_UI_BOLD)
                 .size(TEXT_XS)
                 .style(theme::muted_text)
@@ -217,8 +216,7 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
         .align_y(Alignment::Center),
     )
     .width(Length::Fill)
-    .padding([SP_1, SP_2])
-    .style(theme::table_header_container);
+    .padding([SP_1, SP_2]);
 
     let list_content: Element<'a, Message> = if rows.is_empty() {
         container(
@@ -237,23 +235,17 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
         list.into()
     };
 
-    let list_box = container(
-        column![
-            header,
-            rule::horizontal(1).style(theme::rule_style),
-            scrollable(list_content)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .style(theme::app_scrollable),
-        ]
-        .spacing(SP_1)
-        .width(Length::Fill)
-        .height(Length::Fill),
-    )
+    let list_box = column![
+        header,
+        rule::horizontal(1).style(theme::rule_style),
+        scrollable(list_content)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::app_scrollable),
+    ]
+    .spacing(SP_1)
     .width(Length::Fill)
-    .height(Length::Fill)
-    .padding(SP_2)
-    .style(theme::list_box_container);
+    .height(Length::Fill);
 
     let content = column![caption, list_box]
         .spacing(SP_2)
@@ -342,7 +334,10 @@ fn view_session_row<'a>(item: SessionRow<'a>, icon_cache: &AppIconCache) -> Elem
     container(
         row![
             icon_cell,
-            text(item.process_name).size(TEXT_SM).width(Length::Fill),
+            text(item.process_name)
+                .wrapping(text::Wrapping::WordOrGlyph)
+                .size(TEXT_SM)
+                .width(Length::Fill),
             text(item.pid.to_string())
                 .font(FONT_MONO)
                 .size(TEXT_XS)

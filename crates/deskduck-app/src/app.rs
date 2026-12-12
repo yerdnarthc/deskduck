@@ -11,9 +11,7 @@ use iced::futures::Stream;
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::futures::stream;
 use iced::keyboard::{self, Key, Modifiers, key::Named};
-use iced::widget::{
-    Space, button, column, container, image, operation, row, scrollable, text, tooltip,
-};
+use iced::widget::{Space, button, column, container, image, operation, row, scrollable, text};
 use iced::window::raw_window_handle::RawWindowHandle;
 use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, widget, window};
 use windows::Win32::Foundation::HWND;
@@ -33,7 +31,7 @@ use crate::rotary_knob::Timing;
 use crate::sessions::{SessionsViewState, apply_meter_updates, view_sessions};
 use crate::shutdown::ShutdownCoordinator;
 use crate::theme::{
-    self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_SM, TEXT_TITLE, TEXT_XS, TabHighlight,
+    self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TEXT_XS, TabHighlight,
 };
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 
@@ -297,16 +295,14 @@ impl DeskDuckApp {
         }
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "iced::daemon::subscription requires fn(&State) -> Subscription<Message>"
-    )]
     pub(crate) fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             Subscription::run(daemon_event_stream).map(Message::Daemon),
             window::close_requests().map(Message::WindowCloseRequested),
             window::close_events().map(Message::WindowClosed),
-            keyboard::listen().filter_map(handle_keyboard_event),
+            keyboard::listen()
+                .with(self.active_tab)
+                .filter_map(handle_keyboard_event),
         ])
     }
 
@@ -359,29 +355,27 @@ impl DeskDuckApp {
     }
 
     fn view_header(&self) -> Element<'_, Message> {
-        let logo = image(self.logo_handle.clone()).width(38.0).height(38.0);
+        let logo = image(self.logo_handle.clone()).width(24.0).height(24.0);
         let device_subtitle = if self.device_name.trim().is_empty() {
             "Output: detecting...".to_owned()
         } else {
             format!("Output: {}", self.device_name)
         };
 
-        let title_col = column![
-            text("DeskDuck")
-                .font(FONT_UI_BOLD)
-                .size(TEXT_TITLE)
-                .style(theme::accent_text),
-            text(device_subtitle).size(TEXT_XS).style(theme::muted_text),
+        let header_row = row![
+            logo,
+            text("DeskDuck").font(FONT_UI_BOLD).size(TEXT_BASE),
+            Space::new().width(Length::Fill),
+            text(device_subtitle)
+                .wrapping(text::Wrapping::WordOrGlyph)
+                .size(TEXT_XS)
+                .style(theme::muted_text)
         ]
-        .spacing(SP_1);
-
-        let header_row = row![logo, title_col]
-            .spacing(SP_3)
-            .align_y(Alignment::Center);
-
+        .spacing(SP_2)
+        .align_y(Alignment::Center);
         container(header_row)
             .width(Length::Fill)
-            .padding([SP_3, SP_4])
+            .padding([SP_2, SP_4])
             .style(theme::header_bar_container)
             .into()
     }
@@ -395,24 +389,15 @@ impl DeskDuckApp {
         let sessions_label = format!("Sessions ({active_sessions})");
         let log_label = format!("Log ({})", self.log_lines.len());
 
-        let help_tab = tooltip(
-            tab_button("?".to_owned(), Tab::Help, self.active_tab),
-            container(text("Help: how to use DeskDuck").size(TEXT_XS))
-                .padding([SP_1, SP_2])
-                .style(theme::card_container),
-            tooltip::Position::Bottom,
-        );
-
         let tabs = row![
             tab_button("Controls".to_owned(), Tab::Controls, self.active_tab),
             tab_button(sessions_label, Tab::Sessions, self.active_tab),
             tab_button(log_label, Tab::Log, self.active_tab),
             Space::new().width(Length::Fill),
-            help_tab,
+            tab_button("Help".to_owned(), Tab::Help, self.active_tab),
         ]
-        .spacing(SP_2)
+        .spacing(SP_1)
         .align_y(Alignment::Center);
-
         container(tabs)
             .width(Length::Fill)
             .padding([SP_2, SP_4])
@@ -640,21 +625,32 @@ fn tab_button(label: String, tab: Tab, active: Tab) -> Element<'static, Message>
         .into()
 }
 
-fn handle_keyboard_event(event: keyboard::Event) -> Option<Message> {
+fn handle_keyboard_event((active, event): (Tab, keyboard::Event)) -> Option<Message> {
     let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
         return None;
     };
     match key {
         Key::Named(Named::Escape) => Some(Message::CloseOverlays),
-        Key::Named(Named::Tab) => {
-            if modifiers.contains(Modifiers::SHIFT) {
-                Some(Message::FocusPrevious)
-            } else {
-                Some(Message::FocusNext)
-            }
-        }
+        Key::Named(Named::Tab) => Some(tab_action(active, modifiers)),
         _ => None,
     }
+}
+
+fn tab_action(active: Tab, modifiers: Modifiers) -> Message {
+    let reverse = modifiers.contains(Modifiers::SHIFT);
+    if !modifiers.contains(Modifiers::CTRL) {
+        return if reverse {
+            Message::FocusPrevious
+        } else {
+            Message::FocusNext
+        };
+    }
+    Message::SelectTab(match (active, reverse) {
+        (Tab::Controls, false) | (Tab::Log, true) => Tab::Sessions,
+        (Tab::Sessions, false) | (Tab::Help, true) => Tab::Log,
+        (Tab::Log, false) | (Tab::Controls, true) => Tab::Help,
+        (Tab::Help, false) | (Tab::Sessions, true) => Tab::Controls,
+    })
 }
 
 fn tint_iced_window(window: &dyn window::Window) {
@@ -700,6 +696,32 @@ mod tests {
 
     use super::{WindowPresence, compute_meter_demand};
     use crate::tray::Tab;
+
+    #[test]
+    fn tab_shortcuts_wrap_in_navigation_order() {
+        use super::{Message, Modifiers, tab_action};
+        for (from, to) in [
+            (Tab::Controls, Tab::Sessions),
+            (Tab::Sessions, Tab::Log),
+            (Tab::Log, Tab::Help),
+            (Tab::Help, Tab::Controls),
+        ] {
+            assert!(
+                matches!(tab_action(from, Modifiers::CTRL), Message::SelectTab(tab) if tab == to)
+            );
+            assert!(
+                matches!(tab_action(to, Modifiers::CTRL | Modifiers::SHIFT), Message::SelectTab(tab) if tab == from)
+            );
+        }
+        assert!(matches!(
+            tab_action(Tab::Controls, Modifiers::empty()),
+            Message::FocusNext
+        ));
+        assert!(matches!(
+            tab_action(Tab::Controls, Modifiers::SHIFT),
+            Message::FocusPrevious
+        ));
+    }
 
     #[test]
     fn meter_demand_is_active_only_when_window_open_on_sessions_tab() {

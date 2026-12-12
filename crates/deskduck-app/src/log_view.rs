@@ -61,6 +61,7 @@ pub(crate) fn view_log<'a>(state: &LogViewState<'a>) -> Element<'a, Message> {
         for line in state.lines {
             lines_col = lines_col.push(
                 text(line.as_str())
+                    .wrapping(text::Wrapping::WordOrGlyph)
                     .font(FONT_MONO)
                     .size(TEXT_XS)
                     .line_height(text::LineHeight::Relative(1.3)),
@@ -69,17 +70,11 @@ pub(crate) fn view_log<'a>(state: &LogViewState<'a>) -> Element<'a, Message> {
         lines_col.into()
     };
 
-    let log_box = container(
-        scrollable(log_content)
-            .id(state.scroll_id.clone())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(theme::app_scrollable),
-    )
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .padding(SP_2)
-    .style(theme::list_box_container);
+    let log_box = scrollable(log_content)
+        .id(state.scroll_id.clone())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::app_scrollable);
 
     let auto_scroll_checkbox = checkbox(state.auto_scroll)
         .label("Auto-scroll")
@@ -101,10 +96,14 @@ pub(crate) fn view_log<'a>(state: &LogViewState<'a>) -> Element<'a, Message> {
     .spacing(SP_2)
     .align_y(Alignment::Center);
 
-    let content = column![log_box, toolbar]
-        .spacing(SP_2)
-        .width(Length::Fill)
-        .height(Length::Fill);
+    let content = column![
+        toolbar,
+        iced::widget::rule::horizontal(1).style(theme::rule_style),
+        log_box
+    ]
+    .spacing(SP_2)
+    .width(Length::Fill)
+    .height(Length::Fill);
 
     container(content)
         .width(Length::Fill)

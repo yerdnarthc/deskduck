@@ -1,4 +1,4 @@
-//! Pure domain-to-UI helpers and the `Controls` tab view (Status Hero, Target
+//! Pure domain-to-UI helpers and the `Controls` tab view (status, Target
 //! app selector, Trigger checklist, Detection mode, Duck amount, and timing).
 
 use std::collections::{HashMap, HashSet};
@@ -71,7 +71,7 @@ impl DiscoveredApp {
     }
 }
 
-/// One row in the `WHEN TO DUCK` trigger checklist.
+/// One row in the trigger checklist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TriggerRow {
     pub(crate) process_name: ProcessName,
@@ -228,7 +228,7 @@ pub(crate) fn percent_to_duck_factor(percent: u8) -> f64 {
     f64::from(percent.clamp(DUCK_MIN_PERCENT, DUCK_MAX_PERCENT)) / 100.0
 }
 
-/// Maps [`DuckState`] to the Status Hero indicator dot tone.
+/// Maps [`DuckState`] to the status indicator dot tone.
 pub(crate) const fn status_dot_tone(state: DuckState) -> StatusDotTone {
     match state {
         DuckState::Ducking | DuckState::Ducked | DuckState::Holding | DuckState::Releasing => {
@@ -251,18 +251,18 @@ pub(crate) struct ControlsViewState<'a> {
     pub(crate) target_picker_open: bool,
 }
 
-/// Renders the full `Controls` tab (Status Hero, Target picker, Trigger checklist,
+/// Renders the full `Controls` tab (status, Target picker, Trigger checklist,
 /// Detection mode, Duck amount, and timing).
 pub(crate) fn view_controls<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
-    let hero = view_status_hero(state);
-    let target_card = view_target_section(state);
-    let trigger_card = view_trigger_section(state);
-    let loudness_card = view_loudness_section(state.settings);
-
-    let content = column![hero, target_card, trigger_card, loudness_card]
-        .spacing(SP_3)
-        .padding([SP_3, SP_4]);
-
+    let content = column![
+        view_status(state),
+        view_target_section(state),
+        view_trigger_section(state),
+        iced::widget::rule::horizontal(1).style(theme::rule_style),
+        view_loudness_section(state.settings)
+    ]
+    .spacing(SP_3)
+    .padding([SP_3, SP_4]);
     scrollable(content)
         .id(CONTROLS_SCROLL)
         .height(Length::Fill)
@@ -270,7 +270,7 @@ pub(crate) fn view_controls<'a>(state: &ControlsViewState<'a>) -> Element<'a, Me
         .into()
 }
 
-fn view_status_hero<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
+fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
     let dot = container(Space::new().width(12.0).height(12.0))
         .style(theme::status_dot_style(status_dot_tone(state.duck_state)));
 
@@ -283,40 +283,36 @@ fn view_status_hero<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
         .align_y(Alignment::Center);
 
     let power_switch = row![
-        text("Enabled").font(FONT_UI_BOLD).size(TEXT_BASE),
+        text(if state.settings.enabled {
+            "Enabled"
+        } else {
+            "Disabled"
+        })
+        .font(FONT_UI_BOLD)
+        .size(TEXT_BASE),
         toggler(state.settings.enabled)
             .on_toggle(|_| Message::ToggleEnabled)
-            .size(22.0)
+            .size(24.0)
             .style(theme::power_toggler),
     ]
     .spacing(SP_2)
     .align_y(Alignment::Center);
-
-    let top_row = row![left_status, Space::new().width(Length::Fill), power_switch]
-        .align_y(Alignment::Center);
 
     let reason_str = if state.reason.trim().is_empty() {
         "Standing by"
     } else {
         state.reason.trim()
     };
-    let reason_text = text(reason_str).size(TEXT_SM).style(theme::muted_text);
+    let reason_text = text(reason_str)
+        .wrapping(text::Wrapping::WordOrGlyph)
+        .size(TEXT_SM)
+        .style(theme::muted_text);
 
-    let clamped_vol = if state.current_volume.is_finite() {
-        state.current_volume.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let volume_pct = (clamped_vol * 100.0).round() + 0.0;
-    let volume_row = row![
-        text("Target volume:")
-            .size(TEXT_SM)
-            .style(theme::muted_text),
-        text(format!("{volume_pct:.0}%"))
-            .font(FONT_MONO_BOLD)
-            .size(TEXT_BASE)
-            .style(theme::accent_text),
-        Space::new().width(Length::Fill),
+    let top_row = row![left_status, Space::new().width(Length::Fill), power_switch,]
+        .spacing(SP_2)
+        .align_y(Alignment::Center);
+    let detail = row![
+        reason_text.width(Length::Fill),
         button(text("Test Duck").font(FONT_UI_BOLD).size(TEXT_SM))
             .padding([SP_2, SP_4])
             .style(theme::primary_button)
@@ -325,19 +321,27 @@ fn view_status_hero<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
     .spacing(SP_2)
     .align_y(Alignment::Center);
 
-    container(column![top_row, reason_text, volume_row].spacing(SP_2))
-        .width(Length::Fill)
-        .padding(SP_4)
-        .style(theme::hero_container)
-        .into()
+    column![top_row, detail].spacing(SP_1).into()
 }
 
 fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
-    let header = text("WHAT TO DUCK")
-        .font(FONT_UI_BOLD)
-        .size(TEXT_XS)
-        .style(theme::section_header_text);
-
+    let clamped_vol = if state.current_volume.is_finite() {
+        state.current_volume.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let volume_pct = (clamped_vol * 100.0).round() + 0.0;
+    let header = row![
+        text("Music app").font(FONT_UI_BOLD).size(TEXT_BASE),
+        Space::new().width(Length::Fill),
+        text("Volume").size(TEXT_SM).style(theme::muted_text),
+        text(format!("{volume_pct:.0}%"))
+            .font(FONT_MONO_BOLD)
+            .size(TEXT_BASE)
+            .style(theme::accent_text),
+    ]
+    .spacing(SP_2)
+    .align_y(Alignment::Center);
     let picker_label = if state.target_picker_open {
         "Hide apps"
     } else {
@@ -365,7 +369,7 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
     .spacing(SP_2)
     .align_y(Alignment::Center);
 
-    let mut col = column![header, text("Music app").size(TEXT_SM), input_row].spacing(SP_2);
+    let mut col = column![header, input_row].spacing(SP_1);
 
     if state.target_picker_open {
         let picker_content: Element<'_, Message> = if state.discovered_apps.is_empty() {
@@ -387,7 +391,11 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
                 {
                     row_content = row_content.push(image(handle).width(16.0).height(16.0));
                 }
-                row_content = row_content.push(text(app.label()).size(TEXT_SM));
+                row_content = row_content.push(
+                    text(app.label())
+                        .wrapping(text::Wrapping::WordOrGlyph)
+                        .size(TEXT_SM),
+                );
 
                 let item_btn = button(row_content)
                     .width(Length::Fill)
@@ -407,11 +415,7 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
         );
     }
 
-    container(col)
-        .width(Length::Fill)
-        .padding(SP_4)
-        .style(theme::card_container)
-        .into()
+    col.into()
 }
 
 fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
@@ -427,7 +431,7 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
         .into()
     } else {
         let mut list = column![].spacing(SP_1);
-        for item in trigger_rows {
+        let mut choices = trigger_rows.into_iter().map(|item| {
             let proc_name = item.process_name;
             let cb_name = proc_name.clone();
             let check = checkbox(item.selected)
@@ -443,7 +447,12 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
             {
                 label_row = label_row.push(image(handle).width(16.0).height(16.0));
             }
-            label_row = label_row.push(text(item.label).size(TEXT_SM));
+            label_row = label_row.push(
+                text(item.label)
+                    .wrapping(text::Wrapping::WordOrGlyph)
+                    .size(TEXT_SM)
+                    .width(Length::Fill),
+            );
 
             let clickable_label = mouse_area(container(label_row).width(Length::Fill))
                 .on_press(Message::ToggleTrigger(proc_name))
@@ -453,11 +462,16 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
                 .spacing(SP_2)
                 .align_y(Alignment::Center);
 
-            list = list.push(
-                container(item_row)
-                    .width(Length::Fill)
-                    .padding([SP_1, SP_2]),
-            );
+            container(item_row)
+                .width(Length::Fill)
+                .padding([SP_1, SP_2])
+        });
+        while let Some(left) = choices.next() {
+            let right: Element<'_, Message> = match choices.next() {
+                Some(item) => item.into(),
+                None => Space::new().width(Length::Fill).into(),
+            };
+            list = list.push(row![left, right].spacing(SP_2));
         }
         list.into()
     };
@@ -470,20 +484,9 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
 }
 
 fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
-    let header = text("WHEN TO DUCK")
-        .font(FONT_UI_BOLD)
-        .size(TEXT_XS)
-        .style(theme::section_header_text);
-
-    let checklist_box = view_trigger_checklist(state);
-
-    let mode_header = text("DUCKING MODE")
-        .font(FONT_UI_BOLD)
-        .size(TEXT_XS)
-        .style(theme::section_header_text);
-
+    let header = text("Trigger apps").font(FONT_UI_BOLD).size(TEXT_BASE);
     let activity_radio = radio(
-        "Session activity (any loudness)",
+        "Session activity",
         TriggerMode::Activity,
         Some(state.settings.trigger_mode),
         Message::SetTriggerMode,
@@ -493,7 +496,7 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
     .style(theme::app_radio);
 
     let level_radio = radio(
-        "Audio level (louder than...)",
+        "Audio level",
         TriggerMode::Level,
         Some(state.settings.trigger_mode),
         Message::SetTriggerMode,
@@ -502,16 +505,12 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
     .text_size(TEXT_SM)
     .style(theme::app_radio);
 
+    let modes = row![activity_radio, level_radio].spacing(SP_4);
     let mut col = column![
-        header,
-        checklist_box,
-        Space::new().height(SP_1),
-        mode_header,
-        activity_radio,
-        level_radio,
+        column![header, view_trigger_checklist(state)].spacing(SP_1),
+        modes
     ]
     .spacing(SP_2);
-
     if state.settings.trigger_mode == TriggerMode::Level {
         #[expect(
             clippy::as_conversions,
@@ -545,27 +544,20 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
         col = col.push(threshold_label).push(threshold_slider);
     }
 
-    container(col)
-        .width(Length::Fill)
-        .padding(SP_4)
-        .style(theme::card_container)
-        .into()
+    col.into()
 }
 
 fn view_loudness_section(settings: &AppSettings) -> Element<'_, Message> {
-    let header = text("HOW LOUD")
-        .font(FONT_UI_BOLD)
-        .size(TEXT_XS)
-        .style(theme::section_header_text);
-
     let duck_pct = duck_factor_to_percent(settings.duck_factor);
     let label_row = row![
-        text("Duck to").size(TEXT_SM),
+        text("Duck to").font(FONT_UI_BOLD).size(TEXT_BASE),
         text(format!("{duck_pct}%"))
             .font(FONT_MONO_BOLD)
             .size(TEXT_SM)
             .style(theme::accent_text),
-        text("of normal volume").size(TEXT_SM),
+        text("of normal volume")
+            .size(TEXT_SM)
+            .style(theme::muted_text),
     ]
     .spacing(SP_1)
     .align_y(Alignment::Center);
@@ -591,10 +583,8 @@ fn view_loudness_section(settings: &AppSettings) -> Element<'_, Message> {
         .width(Length::Fill)
         .center();
 
-    container(column![header, label_row, duck_slider, timings, hint].spacing(SP_2))
-        .width(Length::Fill)
-        .padding(SP_4)
-        .style(theme::card_container)
+    column![label_row, duck_slider, timings, hint]
+        .spacing(SP_1)
         .into()
 }
 
