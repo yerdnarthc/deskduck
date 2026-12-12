@@ -6,8 +6,10 @@ use std::path::PathBuf;
 
 use deskduck_audio::{AudioSessionSnapshot, SessionState};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
-use iced::advanced::widget::{self, operation::focusable};
-use iced::widget::operation;
+use iced::advanced::widget::{
+    self,
+    operation::{self, focusable, scrollable::RelativeOffset},
+};
 use iced::widget::{
     Space, button, checkbox, column, container, image, mouse_area, radio, row, scrollable, slider,
     text, text_input, toggler,
@@ -28,13 +30,16 @@ const TARGET_INPUT: &str = "target-input";
 
 // The target editor and timing controls are at opposite ends of the scroll area.
 pub(crate) fn reveal_focus() -> iced::Task<Message> {
-    widget::operate(focusable::find_focused()).then(|id| {
-        if id == widget::Id::new(TARGET_INPUT) {
-            operation::snap_to(CONTROLS_SCROLL, operation::RelativeOffset::START)
+    // Keep the lookup and scroll in one widget operation. A separate async
+    // task can miss the focus redraw and leave the control offscreen until input.
+    widget::operate(operation::then(focusable::find_focused(), |id| {
+        let offset = if id == widget::Id::new(TARGET_INPUT) {
+            RelativeOffset::START
         } else {
-            operation::snap_to_end(CONTROLS_SCROLL)
-        }
-    })
+            RelativeOffset::END
+        };
+        operation::scrollable::snap_to(widget::Id::new(CONTROLS_SCROLL), offset.into())
+    }))
 }
 
 const DEFAULT_TARGET_NAME: &str = "Spotify";
