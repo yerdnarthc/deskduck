@@ -6,6 +6,7 @@ For a small, local edit such as a typo, read the affected text and check the dif
 
 ## Project rules
 
+- Name feature branches `feat/issue-<issue-number>-<feature>`. Use lowercase kebab-case for the feature name, as in `feat/issue-14-rotary-knob`.
 - Before changing Rust, read [Rust posture](docs/agents/rust.md) for crate boundaries, MSRV, unsafe rules, Windows and UI conventions.
 - Before exploring domain behavior, follow [domain guidance](docs/agents/domain.md) for terminology and architectural decisions.
 - Before running `gh`, read [issue tracking](docs/agents/issue-tracker.md). Use `gh` for DeskDuck issues and specs. Use GitHub MCP for pull request and CI context.
