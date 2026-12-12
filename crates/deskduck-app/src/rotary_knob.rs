@@ -55,7 +55,7 @@ pub(crate) fn knob(timing: Timing, ms: u32) -> Element<'static, Message> {
     };
     let labels = column![
         Space::new().height(DIAMETER),
-        text(format!("{} ms", knob.ms()))
+        text(format!("{ms} ms"))
             .size(TEXT_XS)
             .wrapping(text::Wrapping::None)
             .font(FONT_MONO_BOLD)
@@ -70,6 +70,7 @@ pub(crate) fn knob(timing: Timing, ms: u32) -> Element<'static, Message> {
 
 struct RotaryKnob {
     timing: Timing,
+    ms: u32,
     steps: u16,
 }
 
@@ -77,24 +78,23 @@ impl RotaryKnob {
     fn new(timing: Timing, ms: u32) -> Self {
         Self {
             timing,
+            ms,
             steps: snap(f64::from(ms) / f64::from(timing.step())),
         }
     }
 
-    fn ms(&self) -> u32 {
-        u32::from(self.steps) * self.timing.step()
+    // Existing settings can be off-grid. Compare against what the engine is
+    // using, even when the nearest step already looks like the requested one.
+    fn changed_ms(&self, steps: f64) -> Option<u32> {
+        let ms = u32::from(snap(steps)) * self.timing.step();
+        (ms != self.ms).then_some(ms)
     }
 
     fn change(&self, steps: f64) -> Action<Message> {
-        let next = snap(steps);
-        if next == self.steps {
-            return Action::capture();
+        match self.changed_ms(steps) {
+            Some(ms) => Action::publish(Message::SetTiming(self.timing, ms)).and_capture(),
+            None => Action::capture(),
         }
-        Action::publish(Message::SetTiming(
-            self.timing,
-            u32::from(next) * self.timing.step(),
-        ))
-        .and_capture()
     }
 }
 
@@ -174,20 +174,13 @@ impl canvas::Program<Message> for RotaryKnob {
                 } else {
                     200.0
                 };
-                let next =
-                    snap(f64::from(drag.start_steps) + f64::from(dy) * f64::from(STEPS) / pixels);
-                if next == self.steps {
+                let steps = f64::from(drag.start_steps) + f64::from(dy) * f64::from(STEPS) / pixels;
+                let Some(ms) = self.changed_ms(steps) else {
                     return Some(Action::capture());
-                }
+                };
                 state.last_click = None;
                 drag.changed = true;
-                Some(
-                    Action::publish(Message::DragTiming(
-                        self.timing,
-                        u32::from(next) * self.timing.step(),
-                    ))
-                    .and_capture(),
-                )
+                Some(Action::publish(Message::DragTiming(self.timing, ms)).and_capture())
             }
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: Key::Named(name),

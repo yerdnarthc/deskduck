@@ -62,6 +62,21 @@ fn only_the_focused_knob_handles_navigation_keys() {
 }
 
 #[test]
+fn home_and_end_correct_off_grid_settings_that_round_to_the_endpoint() {
+    for (saved, key_name, expected) in [(1, Named::Home, 0), (4999, Named::End, 5000)] {
+        let knob = RotaryKnob::new(Timing::Attack, saved);
+        let mut state = State::default();
+        send(&knob, &mut state, &PRESS, 50.0);
+        send(&knob, &mut state, &RELEASE, 50.0);
+        let message = send(&knob, &mut state, &key(key_name), 50.0);
+        assert!(
+            matches!(message, Some(Message::SetTiming(Timing::Attack, ms)) if ms == expected),
+            "{key_name:?} from {saved} ms"
+        );
+    }
+}
+
+#[test]
 fn double_click_restores_each_default_without_starting_another_drag() {
     for (timing, expected) in [
         (Timing::Attack, 100),
