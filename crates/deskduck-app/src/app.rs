@@ -21,13 +21,14 @@ use windows::Win32::Foundation::HWND;
 use crate::app_icons::AppIconCache;
 use crate::controls::{
     ControlsViewState, DiscoveredApp, commit_target_input, discover_apps, percent_to_duck_factor,
-    snap_threshold_db, view_controls,
+    reveal_focus, snap_threshold_db, view_controls,
 };
 use crate::dark_mode;
 use crate::help::view_help;
 use crate::log_view::{
     LogViewState, MAX_LOG_LINES, format_log_entry, local_time_hms, push_log_line, view_log,
 };
+use crate::rotary_knob::Timing;
 use crate::sessions::{SessionsViewState, apply_meter_updates, view_sessions};
 use crate::shutdown::ShutdownCoordinator;
 use crate::theme::{
@@ -68,6 +69,8 @@ pub(crate) enum Message {
     SetTriggerMode(TriggerMode),
     SetThresholdDb(i32),
     SetDuckPercent(u8),
+    DragTiming(Timing, u32),
+    SetTiming(Timing, u32),
     PersistSettings,
     ToggleLogAutoScroll(bool),
     ClearLog,
@@ -271,6 +274,14 @@ impl DeskDuckApp {
                 }
                 Task::none()
             }
+            Message::DragTiming(timing, ms) | Message::SetTiming(timing, ms) => {
+                *timing.setting(&mut self.settings) = ms;
+                self.apply_settings_live();
+                if matches!(message, Message::SetTiming(..)) {
+                    self.persist_settings();
+                }
+                Task::none()
+            }
             Message::PersistSettings => {
                 self.persist_settings();
                 Task::none()
@@ -287,8 +298,8 @@ impl DeskDuckApp {
                 self.target_picker_open = false;
                 Task::none()
             }
-            Message::FocusNext => operation::focus_next(),
-            Message::FocusPrevious => operation::focus_previous(),
+            Message::FocusNext => operation::focus_next().chain(reveal_focus()),
+            Message::FocusPrevious => operation::focus_previous().chain(reveal_focus()),
         }
     }
 
