@@ -454,17 +454,17 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
                     .width(Length::Fill),
             );
 
-            let clickable_label = mouse_area(container(label_row).width(Length::Fill))
-                .on_press(Message::ToggleTrigger(proc_name))
-                .interaction(mouse::Interaction::Pointer);
-
-            let item_row = row![check, clickable_label]
+            let item_row = row![check, label_row.width(Length::Fill)]
                 .spacing(SP_2)
                 .align_y(Alignment::Center);
 
-            container(item_row)
-                .width(Length::Fill)
-                .padding([SP_1, SP_2])
+            mouse_area(
+                container(item_row)
+                    .width(Length::Fill)
+                    .padding([SP_1, SP_2]),
+            )
+            .on_press(Message::ToggleTrigger(proc_name))
+            .interaction(mouse::Interaction::Pointer)
         });
         while let Some(left) = choices.next() {
             let right: Element<'_, Message> = match choices.next() {

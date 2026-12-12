@@ -22,7 +22,7 @@ The original 129 px header and navigation plus three framed groups put Duck to a
 
 ## Redesign B
 
-Same release command, machine, settings, five sessions, window size and sampling procedure. The Windows client captures show [Controls](screenshots/controls.png), [Sessions](screenshots/sessions.png), [Log](screenshots/issue-22/Blog.png) and [Help](screenshots/issue-22/Bhelp.png).
+Build `7c7c5eb`. Same release command, machine, settings, five sessions, window size and sampling procedure. The Windows client captures show [Controls](screenshots/controls.png), [Sessions](screenshots/sessions.png), [Log](screenshots/issue-22/Blog.png) and [Help](screenshots/issue-22/Bhelp.png).
 
 | View | Private working set | Private commit | CPU |
 | --- | ---: | ---: | ---: |
@@ -38,4 +38,18 @@ On the first pass before cycling, Sessions measured 55,148,544 resident, 58,269,
 
 - Windows at 100% showed the full Controls page at 520 × 720 in both detection modes. At 380 × 560, Tab scrolled to the outlined Attack knob and Shift+Tab returned to the music field. Arrow Up changed Attack from 100 to 105 ms. Ctrl+Tab opened Sessions, Ctrl+Shift+Tab returned to Controls, and Escape dismissed Pick app. Long process names wrapped clear of PID.
 - Dragging Attack up 40 px added 1,000 ms. Shift-dragging the same distance added 250 ms. The wheel moved 1,350 to 1,360 ms and double-click restored 100 ms. Checked the saved values in a separate APPDATA directory. The master switch changed the state label and indicator.
-- A temporary release build set iced scale factors of 1.25 and 1.5 on the 100% display. Inspected Controls at 650 × 900 and 780 × 1080 and Sessions at 475 × 700 and 570 × 840. The override was removed before measuring B. Native Windows 125% and 150% DPI, monitor transitions and the full live duck and restore scenario remain unverified in this run.
+- A temporary release build set iced scale factors of 1.25 and 1.5 on the 100% display. Inspected Controls at 650 × 900 and 780 × 1080 and Sessions at 475 × 700 and 570 × 840. The override was removed before measuring B. The subsequent native checks used the unmodified release built after extending the trigger hit areas.
+- Changed Windows display scaling from 100% to 125% and 150% with Controls open. GetDpiForWindow reported 120 and 144 DPI. All timing values stayed visible. Restored 100% and confirmed 96 DPI. Clicking a checkbox and clicking inside the padding beside another checkbox each removed exactly one configured offline trigger.
+- Two disposable apps played silent streams on the default device. With DuckMusic22 at 80%, starting DuckTrigger22 lowered the session to 20%. Stopping the trigger restored 80%. The independent session readings matched the [ducked](screenshots/issue-22/ducked.png) and [restored](screenshots/issue-22/restored.png) views.
+
+## Follow-up after review
+
+The final change extended the pointer target to the padding around each trigger without changing the layout. The executable was 4,189,184 bytes. First launch took 288 ms. Repeated the five-sample checks with the same counters at 100%.
+
+| View | Private working set | Private commit | CPU |
+| --- | ---: | ---: | ---: |
+| Controls | 55,377,920 | 58,613,760 | 0.10% |
+| After Ctrl+Tab | 55,431,168 | 58,617,856 | 0.13% |
+| Tray | 937,984 | 40,714,240 | 0% |
+
+The final sampling run lost window capture, so the Ctrl+Tab sample lacks visual confirmation. One reopen retained the PID and took 134 ms with the measurement helper started separately. The helper could no longer target the reopened window reliably. Use the matched five-cycle A and B runs above for timing comparisons. The final check confirmed 55 GDI objects open and 48 closed.
