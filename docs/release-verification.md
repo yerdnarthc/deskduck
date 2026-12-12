@@ -35,7 +35,8 @@ A real Windows sign-out or shutdown remains unverified. On a test desktop, start
 
 ## Desktop and compatibility
 
-- The title bar and tray menu were dark. Sessions showed executable icons. A second launch exited successfully and reopened the existing instance from the tray. Across five reopen cycles, the process reached 55 GDI objects with the window open and returned to 48 after closing.
+- The title bar and tray menu were dark. Sessions showed executable icons. Across five reopen cycles, the process reached 55 GDI objects with the window open and returned to 48 after closing.
+- A second launch reopened the existing instance from the tray and exited successfully. With DeskDuck already open behind another app, the tester confirmed that launching it again brought the existing window to the foreground and gave it keyboard focus. Task Manager showed a single DeskDuck process.
 - A 40 px upward drag moved Attack from 100 to 1,100 ms. One wheel step added 10 ms and Page Up added 500 ms. The tester confirmed finer Shift-drag control. Double-click restored 100 ms in the UI and in the saved JSON.
 - The [settings parity tests](../crates/deskduck-core/tests/settings_parity.rs) read and round-trip the [beta fixture](../crates/deskduck-core/tests/fixtures/settings_v1_0_1_beta.json). The live audio tests used the beta schema with temporary process names. The original user profile was kept separate.
 
