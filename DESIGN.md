@@ -82,8 +82,8 @@ components:
     rounded: "{rounded.control}"
     padding: 8px 16px
     typography: "{typography.action}"
-    backgroundColor: "{colors.ACCENT}"
-    textColor: "{colors.BG_HARD}"
+    backgroundColor: "{colors.BG_BASE}"
+    textColor: "{colors.ACCENT}"
   button-primary-hovered:
     rounded: "{rounded.control}"
     padding: 8px 16px
@@ -210,28 +210,40 @@ components:
     textColor: "{colors.TEXT_FAINT}"
   power-switch:
     rounded: "{rounded.pill}"
-    height: 24px
-    backgroundColor: "{colors.BG_HARD}"
+    height: 32px
+    backgroundColor: "{colors.SURFACE_RAISED}"
+    width: 156px
+    typography: "{typography.heading}"
   power-switch-hovered:
     rounded: "{rounded.pill}"
-    height: 24px
+    height: 32px
     backgroundColor: "{colors.SURFACE_RAISED}"
+    width: 156px
+    typography: "{typography.heading}"
   power-switch-on:
     rounded: "{rounded.pill}"
-    height: 24px
+    height: 32px
     backgroundColor: "{colors.ACCENT}"
+    width: 156px
+    typography: "{typography.heading}"
   power-switch-on-hovered:
     rounded: "{rounded.pill}"
-    height: 24px
+    height: 32px
     backgroundColor: "{colors.ACCENT_HOVER}"
+    width: 156px
+    typography: "{typography.heading}"
   power-switch-on-disabled:
     rounded: "{rounded.pill}"
-    height: 24px
+    height: 32px
     backgroundColor: "{colors.SURFACE_RAISED}"
+    width: 156px
+    typography: "{typography.heading}"
   power-switch-disabled:
     rounded: "{rounded.pill}"
-    height: 24px
+    height: 32px
     backgroundColor: "{colors.BG_HARD}"
+    width: 156px
+    typography: "{typography.heading}"
   trigger-box:
     rounded: "{rounded.small}"
     size: 16px
@@ -284,9 +296,9 @@ components:
 
 **Creative North Star: "A Windows volume mixer"**
 
-DeskDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. A short reason sits beneath it, and the switch and Test Duck action stay on the right.
+DeskDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. The reason lines up under the state word. A single Ducking switch stays in the upper right on every tab, even when the controls scroll.
 
-Keep feedback quiet and precise. The live volume sits beside Music app. The requested fraction sits beside Duck to. In the [ducked example](docs/screenshots/issue-22/ducked.png), those readings are 20% and 25% respectively. Keeping each number beside its label makes the difference clear.
+Keep feedback quiet and precise. Current volume sits immediately beside Music app. The requested fraction sits beside Duck to. In the [ducked example](docs/screenshots/issue-22/ducked.png), those readings are 20% and 25% respectively. Keeping each number beside its label makes the difference clear.
 
 **Key Characteristics:**
 
@@ -301,7 +313,7 @@ The [Gruvbox Dark theme](crates/deskduck-app/src/theme.rs) defines the palette. 
 | Token | Where it appears |
 | --- | --- |
 | `BG_BASE` | Window body and unchecked boxes |
-| `BG_HARD` | Header, tab strip, input and app lists, plus text on selected tabs and Test Duck |
+| `BG_HARD` | Header, tab strip, input and app lists, plus text on selected tabs |
 | `SURFACE`, `SURFACE_RAISED` | Secondary button press and rest respectively. The latter also draws rules and unfilled slider tracks. |
 | `BORDER_COLOR` | Resting outlines, inactive knob track and disabled state dot |
 | `TEXT_PRIMARY` | Main copy, normal state dot and knob pointer |
@@ -335,7 +347,7 @@ Dimensions are logical pixels. The [window](crates/deskduck-app/src/app.rs) open
 
 [Controls](docs/screenshots/controls.png) pairs trigger choices across two equal columns. An odd final choice keeps its half width. The three timing controls share one row. At the minimum size, scroll the page to reveal the focused field or dial. Keep the app picker in the same scroll area.
 
-[Sessions](docs/screenshots/sessions.png) gives the app name the flexible column. Header and rows share the same insets and fixed columns for icon, PID, state, level and role. [Log](docs/screenshots/issue-22/Blog.png) keeps Auto-scroll and Clear above its scrolling entries. [Help](docs/screenshots/issue-22/Bhelp.png) limits the reading column to 640 px.
+[Sessions](docs/screenshots/sessions.png) gives the app name the flexible column. Header and rows share the same insets and fixed columns for icon, PID, state, level and role. [Log](docs/screenshots/log.png) keeps Auto-scroll and Clear above its scrolling entries. [Help](docs/screenshots/help.png) limits the reading column to 640 px.
 
 ## Elevation & Depth
 
@@ -349,11 +361,11 @@ Buttons, input and list wells share a 6 px corner radius. Checkboxes, picker row
 
 ### Navigation and actions
 
-The selected tab and Test Duck carry the strongest contrast. Both use `BG_HARD` text over `ACCENT`. Inactive tabs blend into the header until hover. Test Duck has 8 × 16 px padding, while tabs and secondary actions use 8 × 12 px (vertical × horizontal). Apply, Pick app and Clear use the secondary style. Clear becomes disabled when the log is empty.
+The selected tab uses `BG_HARD` text over `ACCENT`. Test Duck uses an `ACCENT` outline and label at rest, leaving the filled switch prominent. Inactive tabs blend into the header until hover. Test Duck has 8 × 16 px padding, while tabs and secondary actions use 8 × 12 px (vertical × horizontal). Apply, Pick app and Clear use the secondary style. Clear becomes disabled when the log is empty.
 
 ### State and app selection
 
-The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with NORMAL, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 24 px switch has an explicit Enabled or Disabled label.
+The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with NORMAL, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Ducking on or Ducking off label share a fixed 156 px width. The track changes from `ACCENT` to `SURFACE_RAISED` when off. The device name wraps beneath DeskDuck on the left.
 
 The target field has a 1 px outline that changes from `BORDER_COLOR` to `TEXT_MUTED` on hover and `ACCENT` on focus. Enter applies the name. Escape closes the picker. Each trigger choice includes its 16 px checkbox, optional icon, label and clickable padding. The two detection modes use radio buttons. Audio level reveals its threshold in place.
 

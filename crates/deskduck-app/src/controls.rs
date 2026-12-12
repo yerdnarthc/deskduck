@@ -12,7 +12,7 @@ use iced::advanced::widget::{
 };
 use iced::widget::{
     Space, button, checkbox, column, container, image, mouse_area, radio, row, scrollable, slider,
-    text, text_input, toggler,
+    text, text_input,
 };
 use iced::{Alignment, Element, Length, mouse};
 
@@ -271,7 +271,7 @@ pub(crate) fn view_controls<'a>(state: &ControlsViewState<'a>) -> Element<'a, Me
 }
 
 fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
-    let dot = container(Space::new().width(12.0).height(12.0))
+    let dot = container(Space::new().width(SP_3).height(SP_3))
         .style(theme::status_dot_style(status_dot_tone(state.duck_state)));
 
     let state_text = text(status_label(state.duck_state))
@@ -281,22 +281,6 @@ fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
     let left_status = row![dot, state_text]
         .spacing(SP_2)
         .align_y(Alignment::Center);
-
-    let power_switch = row![
-        text(if state.settings.enabled {
-            "Enabled"
-        } else {
-            "Disabled"
-        })
-        .font(FONT_UI_BOLD)
-        .size(TEXT_BASE),
-        toggler(state.settings.enabled)
-            .on_toggle(|_| Message::ToggleEnabled)
-            .size(24.0)
-            .style(theme::power_toggler),
-    ]
-    .spacing(SP_2)
-    .align_y(Alignment::Center);
 
     let reason_str = if state.reason.trim().is_empty() {
         "Standing by"
@@ -308,20 +292,21 @@ fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
         .size(TEXT_SM)
         .style(theme::muted_text);
 
-    let top_row = row![left_status, Space::new().width(Length::Fill), power_switch,]
-        .spacing(SP_2)
-        .align_y(Alignment::Center);
-    let detail = row![
-        reason_text.width(Length::Fill),
+    row![
+        column![
+            left_status,
+            row![Space::new().width(SP_3 + SP_2), reason_text]
+        ]
+        .spacing(SP_1)
+        .width(Length::Fill),
         button(text("Test Duck").font(FONT_UI_BOLD).size(TEXT_SM))
             .padding([SP_2, SP_4])
             .style(theme::primary_button)
             .on_press(Message::TestDuck),
     ]
     .spacing(SP_2)
-    .align_y(Alignment::Center);
-
-    column![top_row, detail].spacing(SP_1).into()
+    .align_y(Alignment::Center)
+    .into()
 }
 
 fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
@@ -331,17 +316,20 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
         0.0
     };
     let volume_pct = (clamped_vol * 100.0).round() + 0.0;
-    let header = row![
-        text("Music app").font(FONT_UI_BOLD).size(TEXT_BASE),
-        Space::new().width(Length::Fill),
-        text("Volume").size(TEXT_SM).style(theme::muted_text),
+    let volume = row![
+        text("Current volume")
+            .size(TEXT_SM)
+            .style(theme::muted_text),
         text(format!("{volume_pct:.0}%"))
             .font(FONT_MONO_BOLD)
             .size(TEXT_BASE)
             .style(theme::accent_text),
     ]
-    .spacing(SP_2)
+    .spacing(SP_1)
     .align_y(Alignment::Center);
+    let header = row![text("Music app").font(FONT_UI_BOLD).size(TEXT_BASE), volume]
+        .spacing(SP_4)
+        .align_y(Alignment::Center);
     let picker_label = if state.target_picker_open {
         "Hide apps"
     } else {
@@ -369,7 +357,7 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
     .spacing(SP_2)
     .align_y(Alignment::Center);
 
-    let mut col = column![header, input_row].spacing(SP_1);
+    let mut col = column![header, input_row].spacing(SP_2);
 
     if state.target_picker_open {
         let picker_content: Element<'_, Message> = if state.discovered_apps.is_empty() {
@@ -507,7 +495,7 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
 
     let modes = row![activity_radio, level_radio].spacing(SP_4);
     let mut col = column![
-        column![header, view_trigger_checklist(state)].spacing(SP_1),
+        column![header, view_trigger_checklist(state)].spacing(SP_2),
         modes
     ]
     .spacing(SP_2);

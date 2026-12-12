@@ -22,7 +22,7 @@ The original 129 px header and navigation plus three framed groups put Duck to a
 
 ## Redesign B
 
-Build `7c7c5eb`. Same release command, machine, settings, five sessions, window size and sampling procedure. The Windows client captures show [Controls](screenshots/controls.png), [Sessions](screenshots/sessions.png), [Log](screenshots/issue-22/Blog.png) and [Help](screenshots/issue-22/Bhelp.png).
+Build `7c7c5eb`. Same release command, machine, settings, five sessions, window size and sampling procedure. The Windows client captures show [Controls](screenshots/issue-22/Bcontrols.png), [Sessions](screenshots/issue-22/Bsessions.png), [Log](screenshots/issue-22/Blog.png) and [Help](screenshots/issue-22/Bhelp.png).
 
 | View | Private working set | Private commit | CPU |
 | --- | ---: | ---: | ---: |

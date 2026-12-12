@@ -14,7 +14,7 @@ const HELP_SECTIONS: &[(&str, &[&str])] = &[
         &[
             "1. Under Music app, choose Pick app or type a process name and press Enter.",
             "2. Select the trigger apps that should lower your music.",
-            "3. Turn on ducking and choose Test Duck to preview the volume change.",
+            "3. Use the Ducking switch at the top of any tab to turn ducking on. Choose Test Duck on Controls to preview the volume change.",
             "Use Ctrl+Tab or Ctrl+Shift+Tab to switch tabs. On Controls, Tab and Shift+Tab move between the music app and timing knobs. Use the arrow keys to adjust a focused knob.",
         ],
     ),

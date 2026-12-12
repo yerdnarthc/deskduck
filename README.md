@@ -10,7 +10,7 @@ This branch contains the **Rust 2.0.0-alpha.1** build for Windows x64. For the e
 
 1. Run `DeskDuck.exe`. On **Controls**, pick your music app under **Music app**, or type its process name with or without `.exe` and click **Apply**.
 2. Play sound in the apps that should interrupt your music. Check them under **Trigger apps**. A browser trigger covers the whole process, including other tabs.
-3. Set the switch to **Enabled** and click **Test Duck**. With **Duck to** at 25%, a music session at 80% drops to 20% and returns to 80%.
+3. Use the switch at the top of any tab to turn ducking on. Click **Test Duck** on Controls. With **Duck to** at 25%, a music session at 80% drops to 20% and returns to 80%.
 4. Close the window to keep monitoring in the tray. Double-click the icon or run the executable again to reopen the same instance. Right-click for shortcuts or **Exit DeskDuck**.
 
 ## Controls
@@ -18,7 +18,7 @@ This branch contains the **Rust 2.0.0-alpha.1** build for Windows x64. For the e
 **Controls** shows the current state, music volume, trigger apps and timing together. Use **Ctrl+Tab** or **Ctrl+Shift+Tab** to switch tabs. On Controls, use **Tab** or **Shift+Tab** to move between the music app field and the knobs.
 
 <p>
-  <img src="docs/screenshots/controls.png" width="46%" alt="Controls with Session activity selected and all three timing knobs visible">
+  <img src="docs/screenshots/controls.png" width="46%" alt="Controls with ducking on, Audio level selected and all three timing knobs visible">
   <img src="docs/screenshots/sessions.png" width="46%" alt="Live sessions with Spotify marked as the target">
 </p>
 

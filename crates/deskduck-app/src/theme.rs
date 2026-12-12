@@ -241,7 +241,7 @@ pub(crate) fn tab_button(
 
 pub(crate) fn primary_button(_theme: &Theme, status: button::Status) -> button::Style {
     let (bg, text_color, border_color) = match status {
-        button::Status::Active => (ACCENT, BG_HARD, ACCENT),
+        button::Status::Active => (BG_BASE, ACCENT, ACCENT),
         button::Status::Hovered => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),
         button::Status::Pressed => (ACCENT_PRESSED, BG_HARD, ACCENT_PRESSED),
         button::Status::Disabled => (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR),
@@ -303,7 +303,7 @@ pub(crate) fn power_toggler(_theme: &Theme, status: toggler::Status) -> toggler:
     let (background, foreground, border_color) = match status {
         toggler::Status::Active { is_toggled: true } => (ACCENT, BG_HARD, ACCENT),
         toggler::Status::Hovered { is_toggled: true } => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),
-        toggler::Status::Active { is_toggled: false } => (BG_HARD, TEXT_MUTED, BORDER_COLOR),
+        toggler::Status::Active { is_toggled: false } => (SURFACE_RAISED, TEXT_PRIMARY, TEXT_MUTED),
         toggler::Status::Hovered { is_toggled: false } => (SURFACE_RAISED, TEXT_PRIMARY, ACCENT),
         toggler::Status::Disabled { is_toggled: true } => {
             (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR)

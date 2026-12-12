@@ -11,7 +11,9 @@ use iced::futures::Stream;
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::futures::stream;
 use iced::keyboard::{self, Key, Modifiers, key::Named};
-use iced::widget::{Space, button, column, container, image, operation, row, scrollable, text};
+use iced::widget::{
+    Space, button, column, container, image, operation, row, scrollable, text, toggler,
+};
 use iced::window::raw_window_handle::RawWindowHandle;
 use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, widget, window};
 use windows::Win32::Foundation::HWND;
@@ -355,24 +357,38 @@ impl DeskDuckApp {
     }
 
     fn view_header(&self) -> Element<'_, Message> {
-        let logo = image(self.logo_handle.clone()).width(24.0).height(24.0);
+        let logo = image(self.logo_handle.clone()).width(32.0).height(32.0);
         let device_subtitle = if self.device_name.trim().is_empty() {
-            "Output: detecting...".to_owned()
+            "Detecting output..."
         } else {
-            format!("Output: {}", self.device_name)
+            self.device_name.as_str()
         };
 
-        let header_row = row![
-            logo,
+        let identity = column![
             text("DeskDuck").font(FONT_UI_BOLD).size(TEXT_BASE),
-            Space::new().width(Length::Fill),
             text(device_subtitle)
                 .wrapping(text::Wrapping::WordOrGlyph)
                 .size(TEXT_XS)
                 .style(theme::muted_text)
         ]
-        .spacing(SP_2)
-        .align_y(Alignment::Center);
+        .width(Length::Fill);
+        let power = toggler(self.settings.enabled)
+            .label(if self.settings.enabled {
+                "Ducking on"
+            } else {
+                "Ducking off"
+            })
+            .font(FONT_UI_BOLD)
+            .text_size(TEXT_BASE)
+            // Reserve both label widths so toggling cannot shift the switch or reflow the device.
+            .width(156.0)
+            .size(32.0)
+            .spacing(SP_2)
+            .on_toggle(|_| Message::ToggleEnabled)
+            .style(theme::power_toggler);
+        let header_row = row![logo, identity, power]
+            .spacing(SP_3)
+            .align_y(Alignment::Center);
         container(header_row)
             .width(Length::Fill)
             .padding([SP_2, SP_4])
