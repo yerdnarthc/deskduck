@@ -1,0 +1,382 @@
+---
+name: DeskDuck
+description: Gruvbox Dark controls for the Windows tray app
+colors:
+  BG_HARD: "#1D2021"
+  BG_BASE: "#282828"
+  SURFACE: "#3C3836"
+  SURFACE_RAISED: "#504945"
+  BORDER_COLOR: "#665C54"
+  TEXT_PRIMARY: "#EBDBB2"
+  TEXT_MUTED: "#A89984"
+  TEXT_FAINT: "#928374"
+  ACCENT: "#FAAC43"
+  ACCENT_HOVER: "#FABD2F"
+  ACCENT_PRESSED: "#D79921"
+  ACCENT_SOFT: "#FAAC432E"
+  ACCENT_SOFT_BORDER: "#FAAC4359"
+  DANGER: "#FB4934"
+  SUCCESS: "#B8BB26"
+typography:
+  state:
+    fontFamily: Jost
+    fontSize: 22px
+    fontWeight: 700
+  heading:
+    fontFamily: Jost
+    fontSize: 15px
+    fontWeight: 700
+  field:
+    fontFamily: Jost
+    fontSize: 15px
+    fontWeight: 500
+  body:
+    fontFamily: Jost
+    fontSize: 14px
+    fontWeight: 500
+  action:
+    fontFamily: Jost
+    fontSize: 14px
+    fontWeight: 700
+  caption:
+    fontFamily: Jost
+    fontSize: 13px
+    fontWeight: 500
+  column:
+    fontFamily: Jost
+    fontSize: 13px
+    fontWeight: 700
+  meter:
+    fontFamily: Iosevka
+    fontSize: 13px
+    fontWeight: 400
+  log:
+    fontFamily: Iosevka
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.3
+  timing:
+    fontFamily: Iosevka
+    fontSize: 13px
+    fontWeight: 700
+  setting:
+    fontFamily: Iosevka
+    fontSize: 14px
+    fontWeight: 700
+  volume:
+    fontFamily: Iosevka
+    fontSize: 15px
+    fontWeight: 700
+rounded:
+  rail: 2px
+  small: 4px
+  control: 6px
+  pill: 999px
+spacing:
+  SP_1: 4px
+  SP_2: 8px
+  SP_3: 12px
+  SP_4: 16px
+components:
+  button-primary:
+    rounded: "{rounded.control}"
+    padding: 8px 16px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.ACCENT}"
+    textColor: "{colors.BG_HARD}"
+  button-primary-hovered:
+    rounded: "{rounded.control}"
+    padding: 8px 16px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.ACCENT_HOVER}"
+    textColor: "{colors.BG_HARD}"
+  button-primary-pressed:
+    rounded: "{rounded.control}"
+    padding: 8px 16px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.ACCENT_PRESSED}"
+    textColor: "{colors.BG_HARD}"
+  button-primary-disabled:
+    rounded: "{rounded.control}"
+    padding: 8px 16px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.SURFACE_RAISED}"
+    textColor: "{colors.TEXT_FAINT}"
+  button-secondary:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.body}"
+    backgroundColor: "{colors.SURFACE_RAISED}"
+    textColor: "{colors.TEXT_PRIMARY}"
+  button-secondary-hovered:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.body}"
+    backgroundColor: "{colors.BORDER_COLOR}"
+    textColor: "{colors.TEXT_PRIMARY}"
+  button-secondary-pressed:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.body}"
+    backgroundColor: "{colors.SURFACE}"
+    textColor: "{colors.TEXT_PRIMARY}"
+  button-secondary-disabled:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.body}"
+    backgroundColor: "{colors.SURFACE}"
+    textColor: "{colors.TEXT_FAINT}"
+  tab-selected:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.ACCENT}"
+    textColor: "{colors.BG_HARD}"
+  tab-selected-hovered:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.ACCENT_HOVER}"
+    textColor: "{colors.BG_HARD}"
+  tab-selected-pressed:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.ACCENT_PRESSED}"
+    textColor: "{colors.BG_HARD}"
+  tab-selected-disabled:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.SURFACE_RAISED}"
+    textColor: "{colors.TEXT_FAINT}"
+  tab:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.BG_HARD}"
+    textColor: "{colors.TEXT_MUTED}"
+  tab-hovered:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.SURFACE_RAISED}"
+    textColor: "{colors.TEXT_PRIMARY}"
+  tab-pressed:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.SURFACE}"
+    textColor: "{colors.TEXT_PRIMARY}"
+  tab-disabled:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.action}"
+    backgroundColor: "{colors.BG_HARD}"
+    textColor: "{colors.TEXT_FAINT}"
+  picker-row:
+    rounded: "{rounded.small}"
+    padding: 4px 8px
+    typography: "{typography.body}"
+    textColor: "{colors.TEXT_PRIMARY}"
+  picker-row-hovered:
+    rounded: "{rounded.small}"
+    padding: 4px 8px
+    typography: "{typography.body}"
+    backgroundColor: "{colors.SURFACE_RAISED}"
+    textColor: "{colors.TEXT_PRIMARY}"
+  picker-row-pressed:
+    rounded: "{rounded.small}"
+    padding: 4px 8px
+    typography: "{typography.body}"
+    backgroundColor: "{colors.BORDER_COLOR}"
+    textColor: "{colors.TEXT_PRIMARY}"
+  picker-row-disabled:
+    rounded: "{rounded.small}"
+    padding: 4px 8px
+    typography: "{typography.body}"
+    textColor: "{colors.TEXT_FAINT}"
+  target-input:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.field}"
+    backgroundColor: "{colors.BG_HARD}"
+    textColor: "{colors.TEXT_PRIMARY}"
+  target-input-disabled:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.field}"
+    backgroundColor: "{colors.SURFACE}"
+    textColor: "{colors.TEXT_FAINT}"
+  power-switch:
+    rounded: "{rounded.pill}"
+    height: 24px
+    backgroundColor: "{colors.BG_HARD}"
+  power-switch-hovered:
+    rounded: "{rounded.pill}"
+    height: 24px
+    backgroundColor: "{colors.SURFACE_RAISED}"
+  power-switch-on:
+    rounded: "{rounded.pill}"
+    height: 24px
+    backgroundColor: "{colors.ACCENT}"
+  power-switch-on-hovered:
+    rounded: "{rounded.pill}"
+    height: 24px
+    backgroundColor: "{colors.ACCENT_HOVER}"
+  power-switch-on-disabled:
+    rounded: "{rounded.pill}"
+    height: 24px
+    backgroundColor: "{colors.SURFACE_RAISED}"
+  power-switch-disabled:
+    rounded: "{rounded.pill}"
+    height: 24px
+    backgroundColor: "{colors.BG_HARD}"
+  trigger-box:
+    rounded: "{rounded.small}"
+    size: 16px
+    backgroundColor: "{colors.BG_BASE}"
+  trigger-box-hovered:
+    rounded: "{rounded.small}"
+    size: 16px
+    backgroundColor: "{colors.SURFACE_RAISED}"
+  trigger-box-checked:
+    rounded: "{rounded.small}"
+    size: 16px
+    backgroundColor: "{colors.ACCENT}"
+  trigger-box-checked-hovered:
+    rounded: "{rounded.small}"
+    size: 16px
+    backgroundColor: "{colors.ACCENT_HOVER}"
+  trigger-box-checked-disabled:
+    rounded: "{rounded.small}"
+    size: 16px
+    backgroundColor: "{colors.SURFACE_RAISED}"
+  trigger-box-disabled:
+    rounded: "{rounded.small}"
+    size: 16px
+    backgroundColor: "{colors.BG_BASE}"
+  slider-track:
+    height: 4px
+    rounded: "{rounded.rail}"
+    backgroundColor: "{colors.ACCENT}"
+  slider-track-hovered:
+    height: 4px
+    rounded: "{rounded.rail}"
+    backgroundColor: "{colors.ACCENT_HOVER}"
+  slider-track-dragged:
+    height: 4px
+    rounded: "{rounded.rail}"
+    backgroundColor: "{colors.ACCENT_PRESSED}"
+  session-ducking:
+    backgroundColor: "{colors.ACCENT_SOFT}"
+    rounded: "{rounded.small}"
+    padding: 4px 8px
+  timing-knob:
+    textColor: "{colors.TEXT_PRIMARY}"
+    typography: "{typography.timing}"
+    padding: 8px 4px
+---
+
+# Design System: DeskDuck
+
+## Overview
+
+**Creative North Star: "A Windows volume mixer"**
+
+DeskDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. A short reason sits beneath it, and the switch and Test Duck action stay on the right.
+
+Keep feedback quiet and precise. The live volume sits beside Music app. The requested fraction sits beside Duck to. In the [ducked example](docs/screenshots/issue-22/ducked.png), those readings are 20% and 25% respectively. Keeping each number beside its label makes the difference clear.
+
+**Key Characteristics:**
+
+- Flat controls grouped by spacing and changes in tone.
+- Visible state words paired with color.
+- Stable numeric readouts beside the controls they describe.
+
+## Colors
+
+The [Gruvbox Dark theme](crates/deskduck-app/src/theme.rs) defines the palette. Use its Rust names when discussing changes.
+
+| Token | Where it appears |
+| --- | --- |
+| `BG_BASE` | Window body and unchecked boxes |
+| `BG_HARD` | Header, tab strip, input and app lists, plus text on selected tabs and Test Duck |
+| `SURFACE`, `SURFACE_RAISED` | Secondary button press and rest respectively. The latter also draws rules and unfilled slider tracks. |
+| `BORDER_COLOR` | Resting outlines, inactive knob track and disabled state dot |
+| `TEXT_PRIMARY` | Main copy, normal state dot and knob pointer |
+| `TEXT_MUTED`, `TEXT_FAINT` | Supporting labels and inactive tabs use the former. Placeholder text and dial ticks use the latter. |
+| `ACCENT` | Selected tab, Test Duck, checked controls, focus, volume values and active dial arc. Also the iced warning color. |
+| `ACCENT_HOVER`, `ACCENT_PRESSED` | Hover and press feedback on primary controls |
+| `ACCENT_SOFT`, `ACCENT_SOFT_BORDER` | Session causing a duck, with 18% fill and 35% outline. Text selection also uses 35%. |
+| `SUCCESS`, `DANGER` | The TARGET role uses `SUCCESS`. The theme reserves `DANGER` for errors. |
+
+## Typography
+
+Jost Medium (500) is the default UI face. Jost Bold (700) marks hierarchy. Iosevka uses expanded stretch in both regular and bold weights. The [app bundles all four faces](crates/deskduck-app/src/main.rs).
+
+| Size | Jost | Iosevka |
+| --- | --- | --- |
+| `TEXT_XL` (22 px) | Bold state word | |
+| `TEXT_BASE` (15 px) | Bold section labels, Medium for the target field | Bold current volume |
+| `TEXT_SM` (14 px) | Body copy, app names and controls. Bold for tabs and Test Duck. | Bold duck percentage and threshold |
+| `TEXT_XS` (13 px) | Output device, hints, dial captions and table labels | PIDs, levels and log lines. Bold for dial values. |
+
+Keep numbers and units together. The log sets a relative line height of 1.3. Long process names can break within a word to protect adjacent columns.
+
+## Layout
+
+Dimensions are logical pixels. The [window](crates/deskduck-app/src/app.rs) opens at 520 × 720 and resizes down to 380 × 560. Both sizes use the same layout. Keep the output device and navigation above the scrolling content.
+
+- `SP_1` (4 px) connects labels to fields and separates neighboring tabs.
+- `SP_2` (8 px) separates controls within a row and sets vertical padding on action buttons.
+- `SP_3` (12 px) separates major Controls groups and sets vertical content padding.
+- `SP_4` (16 px) sets horizontal content margins and the gap between Help sections.
+
+[Controls](docs/screenshots/controls.png) pairs trigger choices across two equal columns. An odd final choice keeps its half width. The three timing controls share one row. At the minimum size, scroll the page to reveal the focused field or dial. Keep the app picker in the same scroll area.
+
+[Sessions](docs/screenshots/sessions.png) gives the app name the flexible column. Header and rows share the same insets and fixed columns for icon, PID, state, level and role. [Log](docs/screenshots/issue-22/Blog.png) keeps Auto-scroll and Clear above its scrolling entries. [Help](docs/screenshots/issue-22/Bhelp.png) limits the reading column to 640 px.
+
+## Elevation & Depth
+
+Use tonal layering. The header and app lists sit against the body in `BG_HARD`. A single rule separates detection from volume and timing. Keep shadows transparent with `Shadow::default()`. Nontransparent shadows can leave dark patches during partial repaints in tiny-skia. The theme tests guard this behavior.
+
+## Shapes
+
+Buttons, input and list wells share a 6 px corner radius. Checkboxes, picker rows and highlighted session rows use 4 px. The power switch has fully rounded ends. The status dot is a 12 px circle. Most outlines are 1 px, with heavier strokes for radio selection, slider handles and dial focus.
+
+## Components
+
+### Navigation and actions
+
+The selected tab and Test Duck carry the strongest contrast. Both use `BG_HARD` text over `ACCENT`. Inactive tabs blend into the header until hover. Test Duck has 8 × 16 px padding, while tabs and secondary actions use 8 × 12 px (vertical × horizontal). Apply, Pick app and Clear use the secondary style. Clear becomes disabled when the log is empty.
+
+### State and app selection
+
+The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with NORMAL, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 24 px switch has an explicit Enabled or Disabled label.
+
+The target field has a 1 px outline that changes from `BORDER_COLOR` to `TEXT_MUTED` on hover and `ACCENT` on focus. Enter applies the name. Escape closes the picker. Each trigger choice includes its 16 px checkbox, optional icon, label and clickable padding. The two detection modes use radio buttons. Audio level reveals its threshold in place.
+
+### Sliders and timing knobs
+
+Sliders use a 4 px track and a circular handle with a 7.5 px radius. While dragging, the filled track uses `ACCENT_PRESSED` and the handle uses `ACCENT` with a `TEXT_PRIMARY` outline.
+
+The [rotary knob](crates/deskduck-app/src/rotary_knob.rs) reserves 84 px above the value and caption. Eleven ticks span 270 degrees. The 6 px active arc grows to 8.5 px during drag. Keyboard focus draws a 1.5 px outline inset by 4 px around the whole control. Preserve vertical drag, Shift-drag, wheel adjustment and double-click reset.
+
+### Keyboard and session feedback
+
+Ctrl+Tab and Ctrl+Shift+Tab cycle through views. Tab and Shift+Tab move focus between the target field and timing knobs. Keep the focus outline visible after scrolling. In Sessions, distinguish a configured TRIGGER from a session marked DUCKING with both the role word and the highlighted row.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** keep the current volume and the Duck to percentage separately labeled.
+- **Do** preserve the 16 px content margins across tabs.
+- **Do** check that long names wrap clear of PID and that focused timing values remain visible at 380 × 560.
+
+### Don't:
+
+- **Don't** wrap each group in a bordered card or add drop shadows.
+- **Don't** use color alone to identify the current state or the session causing a duck.
+- **Don't** shrink the timing controls to fit a long app list. Let the page scroll.

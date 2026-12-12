@@ -11,6 +11,14 @@ For a small, local edit such as a typo, read the affected text and check the dif
 - Before exploring domain behavior, follow [domain guidance](docs/agents/domain.md) for terminology and architectural decisions.
 - Before running `gh`, read [issue tracking](docs/agents/issue-tracker.md). Use `gh` for DeskDuck issues and specs. Use GitHub MCP for pull request and CI context.
 
+## UI work
+
+For UI design, implementation, critique, audits and polish, use [Impeccable](.agents/skills/impeccable/SKILL.md) with [iced-design](.agents/skills/iced-design/SKILL.md). Follow the [iced integration guide](.agents/skills/iced-design/reference/impeccable.md) for native widgets and command overrides.
+
+- Read [PRODUCT.md](PRODUCT.md) for user priorities and [DESIGN.md](DESIGN.md) for the existing visual system. Use Impeccable's Operate mode for app controls.
+- Follow [Rust posture](docs/agents/rust.md) for rendering and manual Windows release checks. Skip web hooks, detectors, browser previews and `iced-remote` setup.
+- When the design system changes, refresh `DESIGN.md` and [its companion file](.impeccable/design.json) together using the [iced documentation guide](.agents/skills/iced-design/reference/impeccable-design-md.md).
+
 ## Choose a tool
 
 - **Serena** for a known symbol, references, diagnostics or a rename. On first use, call `initial_instructions` and confirm DeskDuck is active. For project context, start at `mem:core` and follow only relevant links.
