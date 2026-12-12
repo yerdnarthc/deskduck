@@ -14,7 +14,7 @@ Recorded configuration for engineering skills working in this repository. This f
 
 - `crates/deskduck-core` — pure safe domain logic, settings persistence, deterministic ducking engine
 - `crates/deskduck-audio` — Windows Core Audio (WASAPI) session monitoring and volume control (COM FFI)
-- `crates/deskduck-app` — `iced` 0-window tray daemon binary (`deskduck`)
+- `crates/deskduck-app` — `iced` 0-window tray daemon binary (`DeskDuck`)
 
 ## Verification commands
 
@@ -48,7 +48,7 @@ Optional supply-chain check: `cargo audit`. (`cargo hack`, `cargo udeps`, and `c
 - `iced_tiny_skia` uses grayscale AA (no ClearType); pair `Jost` Medium (500) / Bold (700) with `Iosevka Extended` (`Stretch::Expanded`).
 - Keep table headers inside the same container and padding as rows, set `text::Wrapping::None` on fixed single-line numeric/status cells, and pair status colors with a text cue.
 - Log lines use plain ASCII `<tag>: <lowercase message>` with no em-dashes, arrows, or trailing periods; UI and Help prose uses plain punctuation without em-dashes.
-- UI visual verification is manual on Windows (`target\release\deskduck.exe`); skip `iced-remote` headless setup.
+- UI visual verification is manual on Windows (`target\release\DeskDuck.exe`); skip `iced-remote` headless setup.
 
 ## Pre-commit hook
 

@@ -17,6 +17,7 @@ use iced::widget::{
 use iced::window::raw_window_handle::RawWindowHandle;
 use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, widget, window};
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::{ProcessStatus::K32EmptyWorkingSet, Threading::GetCurrentProcess};
 
 use crate::app_icons::AppIconCache;
 use crate::controls::{
@@ -203,14 +204,7 @@ impl DeskDuckApp {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::WindowCloseRequested(id) => self.handle_window_close_requested(id),
-            Message::WindowClosed(id) => {
-                if self.main_window == Some(id) {
-                    self.main_window = None;
-                    self.target_picker_open = false;
-                    self.sync_meter_demand();
-                }
-                Task::none()
-            }
+            Message::WindowClosed(id) => self.handle_window_closed(id),
             Message::Daemon(DaemonEvent::ShowWindow) => self.open_or_focus_window(),
             Message::Daemon(DaemonEvent::TrayAction(action)) => self.handle_tray_action(action),
             Message::Daemon(DaemonEvent::SessionEnding) => self.exit_cleanly(),
@@ -438,6 +432,19 @@ impl DeskDuckApp {
         }
     }
 
+    fn handle_window_closed(&mut self, id: window::Id) -> Task<Message> {
+        if self.main_window == Some(id) {
+            self.main_window = None;
+            self.target_picker_open = false;
+            self.sync_meter_demand();
+        }
+        // A second launch can reopen the window before the close event arrives.
+        if self.main_window.is_none() {
+            trim_tray_working_set();
+        }
+        Task::none()
+    }
+
     fn handle_tray_action(&mut self, action: TrayAction) -> Task<Message> {
         match action {
             TrayAction::Open => self.open_or_focus_window(),
@@ -609,6 +616,15 @@ impl DeskDuckApp {
         self.coordinator.shutdown_audio();
         iced::exit()
     }
+}
+
+/// Let Windows reclaim cold UI pages once after the last surface is gone.
+fn trim_tray_working_set() {
+    // SAFETY: The current process pseudo-handle needs no cleanup.
+    let process = unsafe { GetCurrentProcess() };
+    // SAFETY: The handle identifies this live process. Trimming is best effort
+    // and does not invalidate any allocations.
+    let _ = unsafe { K32EmptyWorkingSet(process) };
 }
 
 fn tab_button(label: String, tab: Tab, active: Tab) -> Element<'static, Message> {
