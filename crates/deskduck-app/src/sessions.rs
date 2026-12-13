@@ -575,11 +575,7 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
         .into()
 }
 
-fn view_level(
-    label: Option<String>,
-    highlight: SessionRowHighlight,
-    secondary: iced::Color,
-) -> Element<'static, Message> {
+fn view_level(label: Option<String>, highlight: SessionRowHighlight) -> Element<'static, Message> {
     let unavailable = label.is_none();
     let level_widget = text(label.unwrap_or_else(|| "N/A".to_owned()))
         .font(FONT_MONO)
@@ -594,7 +590,7 @@ fn view_level(
 
     if unavailable {
         details(
-            level_widget.color(secondary),
+            level_widget.color(highlight.secondary_text()),
             "Level unavailable".to_owned(),
         )
     } else {
@@ -621,11 +617,7 @@ fn view_session_row<'a>(
         .align_y(Alignment::Center);
 
     let highlight = reduction.highlight(&item);
-    let secondary = if highlight == SessionRowHighlight::Normal {
-        theme::TEXT_MUTED
-    } else {
-        theme::TEXT_PRIMARY
-    };
+    let secondary = highlight.secondary_text();
     let state_text = match item.state {
         SessionState::Active => text("Active")
             .size(TEXT_XS)
@@ -644,7 +636,7 @@ fn view_session_row<'a>(
     };
 
     let unavailable = item.level_text.is_none();
-    let level_widget = view_level(item.level_text, highlight, secondary);
+    let level_widget = view_level(item.level_text, highlight);
 
     let role_widget = text(role_display_label(item.role, highlight))
         .font(FONT_UI_BOLD)

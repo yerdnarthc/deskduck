@@ -85,6 +85,16 @@ pub(crate) enum SessionRowHighlight {
     DuckedTarget,
 }
 
+impl SessionRowHighlight {
+    /// Muted text loses contrast against the tinted session backgrounds.
+    pub(crate) const fn secondary_text(self) -> Color {
+        match self {
+            Self::Normal => TEXT_MUTED,
+            Self::CausingDuck | Self::DuckedTarget => TEXT_PRIMARY,
+        }
+    }
+}
+
 /// Visual tone for the Status Hero indicator dot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StatusDotTone {
@@ -473,6 +483,36 @@ mod tests {
         gruvbox_theme, header_bar_container, list_box_container, primary_button, secondary_button,
         session_row_container, status_dot_style, tab_button,
     };
+
+    #[test]
+    fn session_details_and_readings_keep_text_contrast_on_tinted_rows() {
+        let theme = gruvbox_theme();
+        for (highlight, reading) in [
+            (SessionRowHighlight::Normal, super::TEXT_PRIMARY),
+            (SessionRowHighlight::CausingDuck, super::ACCENT),
+            (SessionRowHighlight::DuckedTarget, super::SUCCESS),
+        ] {
+            let base = super::BG_BASE;
+            // The Windows renderer blends the translucent row over the table
+            // before drawing the PID, state, level, role and expanded details.
+            let surface = match session_row_container(highlight)(&theme).background {
+                None => base,
+                Some(Background::Color(tint)) => iced::Color::from_rgb(
+                    base.r + (tint.r - base.r) * tint.a,
+                    base.g + (tint.g - base.g) * tint.a,
+                    base.b + (tint.b - base.b) * tint.a,
+                ),
+                Some(Background::Gradient(_)) => panic!("expected a flat session background"),
+            };
+            for ink in [highlight.secondary_text(), super::TEXT_PRIMARY, reading] {
+                let ratio = ink.relative_contrast(surface);
+                assert!(
+                    ratio >= 4.5,
+                    "{highlight:?} text {ink:?} on {surface:?}: {ratio}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn unchecked_boxes_and_unfilled_tracks_keep_three_to_one_contrast() {
