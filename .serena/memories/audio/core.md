@@ -1,0 +1,3 @@
+# crates/deskduck-audio
+- worker.rs owns WASAPI state on a dedicated MTA COM thread and drives DuckEngine. Aggregate sessions by process, excluding the target from trigger readings. See `mem:domain/core` for engine boundaries.
+- For COM boolean results compare explicitly with S_OK. S_FALSE also passes is_ok(). Check docs/agents/rust.md for windows feature gates and module-level lint expectations on #[implement] expansions.

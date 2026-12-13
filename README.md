@@ -1,302 +1,228 @@
-# DeskDuck
+<a id="readme-top"></a>
+
+<div align="center">
+  <a href="https://github.com/yerdnarthc/deskduck">
+    <img src="crates/deskduck-app/assets/icon.png" alt="DeskDuck" width="128" />
+  </a>
+
+  <h1 align="center">DeskDuck</h1>
+
+  <p align="center">
+    Automatic Windows audio ducking for your music app.
+    <br />
+    <br />
+    <a href="https://github.com/yerdnarthc/deskduck/releases">Download</a>
+    &middot;
+    <a href="#demo">View Demo</a>
+    &middot;
+    <a href="https://github.com/yerdnarthc/deskduck/issues/new?labels=bug">Report Bug</a>
+    &middot;
+    <a href="https://github.com/yerdnarthc/deskduck/issues/new?labels=enhancement">Request Feature</a>
+  </p>
+</div>
 
 <p align="center">
-  <img src="DeskDuck/Assets/Icons/DeskDuck%20Logo%20(Transparent).png" width="180" alt="DeskDuck logo">
+  <a href="https://github.com/yerdnarthc/deskduck/releases"><img src="https://img.shields.io/github/v/release/yerdnarthc/deskduck?include_prereleases&label=release" alt="Latest Release" /></a>
+  <a href="https://github.com/yerdnarthc/deskduck/actions/workflows/rust.yml"><img src="https://github.com/yerdnarthc/deskduck/actions/workflows/rust.yml/badge.svg" alt="CI Build Status" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20x64-0078D4" alt="Platform: Windows x64" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-yellow.svg" alt="License: MIT" /></a>
+  <a href="https://github.com/yerdnarthc/deskduck/releases"><img src="https://img.shields.io/github/downloads/yerdnarthc/deskduck/total" alt="Downloads" /></a>
 </p>
 
-<p align="center">
-  <strong>A small Windows utility that keeps background music out of the way when another app needs your attention.</strong>
-</p>
+Stop pausing Spotify or digging into the Windows Volume Mixer every time you preview a mix in FL Studio, test sound in Godot, or hop on a Discord call. DeskDuck watches the apps you pick, lowers only your music app's Windows audio session while they play, and brings your music right back when they go quiet.
+
+<details>
+  <summary>Table of Contents</summary>
+  <ol>
+    <li><a href="#demo">Demo</a></li>
+    <li><a href="#features">Features</a></li>
+    <li><a href="#screenshots">Screenshots</a></li>
+    <li>
+      <a href="#quick-start">Quick Start</a>
+      <ul>
+        <li><a href="#download">Download</a></li>
+        <li><a href="#setup">Setup</a></li>
+      </ul>
+    </li>
+    <li><a href="#controls-modes-and-shortcuts">Controls, Modes, and Shortcuts</a></li>
+    <li><a href="#performance">Performance</a></li>
+    <li>
+      <a href="#build-from-source">Build from Source</a>
+      <ul>
+        <li><a href="#workspace">Workspace</a></li>
+        <li><a href="#built-with">Built With</a></li>
+      </ul>
+    </li>
+    <li><a href="#contributing">Contributing</a></li>
+    <li><a href="#license">License</a></li>
+    <li><a href="#acknowledgments">Acknowledgments</a></li>
+  </ol>
+</details>
+
+## Demo
+
+https://github.com/user-attachments/assets/dd12a926-7ee6-45a8-8646-e4beb4b93c30
+
+## Features
+
+- 🎵 **Only your music gets quiet.** DeskDuck touches your music app's Windows audio session and nothing else. Your DAW, game engine, call audio, and master volume stay right where you left them.
+- 🦀 **Written in Rust, built to live in your tray.** One portable ~4 MiB `.exe` with no installer and no `.NET` runtime. Close it to the tray and it sits at ~1.2 MiB of RAM and 0% CPU, then pops back open in ~33 ms. You can leave it running all day and forget it is there.
+- 🎚️ **Trigger on activity or actual loudness.** Use Session activity to duck the moment a trigger app opens an audio stream, or switch to Audio level with a dBFS threshold so silent background streams never hold your music down.
+- 🎛️ **Shape the fade to fit your workflow.** Dial in Attack, Hold, and Release with live rotary knobs, then click Test Duck to hear the exact drop and return before you get back to work.
+- 🛡️ **Your volume always comes back.** DeskDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or DeskDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
+- ⌨️ **Fast Gruvbox Dark UI with full keyboard control.** Embedded fonts, crisp keyboard focus rings, and shortcuts to switch tabs or toggle ducking without taking your hands off the keyboard.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/controls.png" alt="DeskDuck Controls tab" width="100%" />
+      <br />
+      <strong>Controls:</strong> music target, trigger apps, detection mode, and timing knobs.
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/sessions.png" alt="DeskDuck Sessions tab" width="100%" />
+      <br />
+      <strong>Sessions:</strong> live audio sessions, target state, and peak meters.
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/log.png" alt="DeskDuck Log tab" width="100%" />
+      <br />
+      <strong>Log:</strong> last 300 ducking events and volume recovery decisions.
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/help.png" alt="DeskDuck Help tab" width="100%" />
+      <br />
+      <strong>Help:</strong> built-in guide for setup, detection modes, and recovery.
+    </td>
+  </tr>
+</table>
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Quick Start
+
+### Download
+
+Grab the standalone `DeskDuck.exe` from the [latest release](https://github.com/yerdnarthc/deskduck/releases) (Windows x64, no installer or `.NET` runtime required).
+
+### Setup
+
+1. Run `DeskDuck.exe`, choose your Music app (for example, `Spotify`) on Controls, and click Apply.
+2. Play sound in the apps that should interrupt your music and check them under Trigger apps.
+3. Turn Auto ducking on at the top of the window and click Test Duck to preview the fade. At 25%, a music session at 80% drops to 20% and returns to 80%.
+4. Close the window to keep monitoring in the system tray. Double-click the tray icon or run `DeskDuck.exe` again to reopen the same instance.
+
+> **Upgrading from v1.0.1-beta (C# / .NET 10)?**
+> Exit v1 before starting v2. DeskDuck v2 reads your existing `%APPDATA%\DeskDuck\settings.json` automatically. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/deskduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/deskduck/tree/legacy/csharp-v1) branch.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Controls, Modes, and Shortcuts
+
+### Detection Modes
+
+- **Session activity:** ducks whenever Windows marks a trigger session active, even if the stream is silent. In this mode, closing Sessions stops the 100 ms peak-meter poll so background work stays idle.
+- **Audio level:** ducks when a trigger reaches your dBFS threshold and releases with 3 dB hysteresis (for example, triggering at -27 dBFS and releasing below -30 dBFS). Watch the live meters in Sessions to pick a cutoff.
+
+### Timing Knobs
 
-<p align="center">
-  <img src="https://img.shields.io/badge/platform-Windows-blue" alt="Windows">
-  <img src="https://img.shields.io/badge/.NET-10-purple" alt=".NET 10">
-  <img src="https://img.shields.io/badge/release-1.0.1--beta-orange" alt="v1.0.1-beta">
-  <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License">
-</p>
+| Knob | Default | What it changes |
+| --- | ---: | --- |
+| Attack | 100 ms | Time to lower the music |
+| Hold | 400 ms | Pause after the last trigger goes quiet |
+| Release | 800 ms | Time to return to the previous volume |
 
-## Contents
+Drag vertically, hold Shift for fine adjustments, or scroll the mouse wheel. With a knob focused, use the arrow keys for small steps, Page Up or Page Down for 10% jumps, Home or End for limits, and double-click to reset.
 
-- [See It In Action (Demo)](#see-it-in-action)
-- [Take A Look Around (Screenshots/GIFs)](#take-a-look-around)
-- [Why DeskDuck?](#why-deskduck)
-- [How It Works](#how-it-works)
-- [What You Can Control](#what-you-can-control)
-- [A Typical Setup](#a-typical-setup)
-- [Understanding The Settings](#understanding-the-settings)
-- [Sessions Window](#sessions-window)
-- [Log Window](#log-window)
-- [System Tray](#system-tray)
-- [Volume Safety](#volume-safety)
-- [Requirements](#requirements)
-- [Download And Run](#download-and-run)
-- [Build From Source](#build-from-source)
-- [Troubleshooting](#troubleshooting)
-- [A Note About The Beta](#a-note-about-the-beta)
-- [For Developers](#for-developers)
-- [License](#license)
+### Tabs, Shortcuts, and Volume Recovery
 
-## See It In Action
+Press Ctrl+Tab or Ctrl+Shift+Tab to switch between Controls, Sessions, Log, and Help. Press Tab or Shift+Tab to focus Auto ducking on any tab, then press Space to toggle it. Sessions orders music sessions first, followed by triggers and other apps, and Ctrl+I reveals full process names and PIDs.
 
-https://github.com/user-attachments/assets/becdb9d4-a428-4406-b764-2e03b87d9025 <br>
-*NOTE: The demo shown here is still in v1.0.0-beta*
+Before every duck, DeskDuck saves your pre-duck volume. If the music app closes or DeskDuck exits unexpectedly, it restores the session when the app returns, unless you manually raised the volume yourself.
 
-## Take A Look Around
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-### DeskDuck Main Window
-*Updated to v1.0.1-beta*  
+## Performance
 
-![DeskDuck Main Window](docs/screenshots/deskduck_main_window_v1.0.1-beta.png)
+Measured on Windows x64 (`v2.0.0-beta`, 100% scaling, `cargo build --release`):
 
-See section: [How It Works](#how-it-works)
+| Metric | Result |
+| --- | ---: |
+| Standalone executable size | 4.02 MiB |
+| Controls open (private working set) | 6.41 MiB |
+| System tray idle (private working set) | 1.23 MiB |
+| System tray idle CPU | 0.000% |
+| Median tray reopen latency | 33 ms |
 
-### DeskDuck Audio Sessions Window
+Full methodology, 100-cycle soak tests, and comparisons are documented in [docs/issue-23.md](docs/issue-23.md), [docs/issue-22.md](docs/issue-22.md), and [docs/release-verification.md](docs/release-verification.md).
 
-![DeskDuck Audio Sessions Window](docs/screenshots/deskduck_audio_session_window.png)
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-See section: [Sessions Window](#sessions-window)
+## Build from Source
 
-### DeskDuck Log Window
-
-![DeskDuck Event Log Window](docs/screenshots/deskduck_log_window.png)
-
-See section: [Log Window](#log-window)
-
-### DeskDuck System Tray
-
-![DeskDuck System Tray](docs/demo/deskduck_system_tray.gif)
-
-See section: [System Tray](#system-tray)
-
-## Why DeskDuck?
-
-Sometimes you want music playing in the background while you work. Then another application starts playing something you actually need to hear, and suddenly your music is competing with it.
-
-DeskDuck takes care of that little annoyance automatically.
-
-Choose the app you use for background music, choose which other apps should get priority, and DeskDuck lowers the music while those apps are actively playing audio. When they're finished, your music comes back smoothly.
-
-You can use it with whatever desktop apps you already have. Music players, browsers, creative software, game engines, media players, meeting apps, and other programs can all fit into the same setup as long as Windows gives them an audio session.
-
-## How It Works
-
-Windows keeps track of audio activity separately for desktop applications. DeskDuck uses that information to decide when your background music should step aside.
-
-You choose:
-
-* **The app to duck:** the one whose volume DeskDuck controls.
-* **The apps that can trigger a duck:** the applications whose audio should take priority.
-* **How DeskDuck should detect playback:** either by activity or by audio level.
-
-### Session activity
-
-Session activity is the mode to use when you want **any amount of playback to count**.
-
-When a selected app is actively producing audio, DeskDuck lowers your music and keeps it there for as long as that audio session remains active. The actual loudness does not matter, so very quiet ambience and subtle background sounds still count.
-
-This is useful when you're working with audio that you need to hear even when it's intentionally quiet.
-
-### Audio level
-
-Audio level mode is useful when you only want louder sounds to interrupt your music.
-
-Set a threshold and DeskDuck responds when a selected app's audio reaches it. The release point sits slightly below the threshold so the volume does not constantly bounce around when a sound is hovering near the boundary.
-
-## What You Can Control
-
-### Target app
-Pick the desktop application whose volume should be lowered.
-
-### Trigger apps
-Choose which applications are allowed to interrupt your background music.
-
-### Detection mode
-Choose between session activity and audio level depending on how you want DeskDuck to behave.
-
-### Duck amount
-Decide how much of your normal music volume should remain while another app is playing.
-
-### Attack
-Control how quickly the music moves down.
-
-### Hold
-Give DeskDuck a little time before restoring the music after playback stops.
-
-### Release
-Control how quickly the music returns.
-
-### Sessions
-See which applications Windows currently recognizes as producing audio and which one is responsible for the current duck.
-
-### Log
-Review what DeskDuck detected and when it changed the music volume.
-
-### The system tray
-Close the main window without stopping DeskDuck. It can continue working quietly in the background until you exit it from the tray.
-
-## A Typical Setup
-
-1. Open DeskDuck and choose your background music app under **WHAT TO DUCK**.
-2. Under **WHEN TO DUCK**, select the applications whose audio should take priority.
-3. Choose **Session activity** when you want even very quiet playback to duck the music. Choose **Audio level** when only louder sounds should interrupt it.
-4. Turn **Enabled** on.
-5. Adjust the duck amount and timing until it feels right for you.
-
-You can also use **Test Duck** to hear the transition without starting another application.
-
-## Understanding The Settings
-
-| Setting              | What it does                                                                   |
-| -------------------- | ------------------------------------------------------------------------------ |
-| **Target app**       | The application whose volume DeskDuck controls.                                |
-| **Trigger apps**     | The applications whose audio can cause the target to duck.                     |
-| **Session activity** | Dips the target while a selected app is actively producing audio.              |
-| **Audio level**      | Dips the target when a selected app's audio passes your chosen threshold.      |
-| **Duck**             | Sets how much of the target's normal volume remains while ducked.              |
-| **Attack**           | Controls how quickly the target volume moves down.                             |
-| **Hold**             | Sets how long DeskDuck waits after playback stops before restoring the volume. |
-| **Release**          | Controls how quickly the target volume returns to normal.                      |
-
-The default response is:
-
-| Setting |              Default |
-| ------- | -------------------: |
-| Duck    | 25% of normal volume |
-| Attack  |               100 ms |
-| Hold    |               400 ms |
-| Release |               800 ms |
-
-These values are starting points rather than rules. Adjust them to match the way you work and listen.
-
-## Sessions Window
-
-The **Sessions** window is there for those moments when you wonder why DeskDuck did or didn't duck your music.
-
-It shows the audio sessions currently known to Windows along with their application, state, current level, and role in DeskDuck.
-
-The important state in activity mode is **ACTIVE**. An application being open is not enough by itself. DeskDuck is looking for an active audio session.
-
-This also makes the window useful for checking how a particular application behaves on your system.
-
-## Log Window
-
-The **Log** window records important events such as:
-
-* applications appearing as audio sessions
-* session state changes
-* ducking starting or stopping
-* target volume changes
-* target recovery after an interrupted ducking cycle
-
-When something behaves unexpectedly, the log gives you a history of what DeskDuck saw.
-
-## System Tray
-
-DeskDuck is meant to stay out of your way once you've configured it.
-
-Closing the main window hides it in the system tray rather than ending the application. From there you can reopen the main window, toggle automatic ducking, run **Test Duck**, open the Sessions or Log windows, or exit DeskDuck completely.
-
-## Volume Safety
-
-DeskDuck keeps track of the target application's volume before it starts ducking.
-
-That lets it restore the volume you were actually using instead of replacing it with a fixed value. It also keeps a saved copy of the pre-duck volume so it can recover cleanly if the target application disappears during a ducking cycle or DeskDuck is closed before restoration finishes.
-
-## Requirements
-
-DeskDuck is built for **Windows 10 and Windows 11**.
-
-Windows 11 is required for a few visual details in the window chrome; the core application is designed around Windows desktop audio.
-
-To build DeskDuck from source, install the **.NET 10 SDK**.
-
-## Download And Run
-
-The easiest way to use DeskDuck is to download a build from the repository's **Releases** page.
-
-Extract the release package and launch `DeskDuck.exe`.
-
-DeskDuck works locally on your computer. Its audio monitoring and volume control use Windows' own desktop audio system, so there is no account setup involved.
-
-## Build From Source
-
-Open `DeskDuck.slnx` in Visual Studio, or build from the solution root:
+Requires the x64 MSVC Rust toolchain (Rust 1.92+), Visual Studio C++ Build Tools, and a Windows SDK.
 
 ```powershell
-dotnet build
+cargo build --release
+.\target\release\DeskDuck.exe
 ```
 
-To launch the debug build from PowerShell:
+Run workspace checks:
 
 ```powershell
-Start-Process .\DeskDuck\bin\Debug\net10.0-windows\DeskDuck.exe
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
-DeskDuck stores its settings here:
+### Workspace
 
-```text
-%AppData%\DeskDuck\settings.json
-```
+| Crate | Responsibility |
+| --- | --- |
+| [deskduck-core](crates/deskduck-core) | Pure safe Rust ducking engine, process matching, recovery logic, and JSON settings |
+| [deskduck-audio](crates/deskduck-audio) | Windows Core Audio (WASAPI) on a dedicated COM thread, session callbacks, and meters |
+| [deskduck-app](crates/deskduck-app) | `iced` daemon, `tiny-skia` UI, system tray, single-instance handoff, and shutdown handling |
 
-The settings file is plain JSON and is recreated with safe defaults if it contains invalid values.
+See [docs/monitor-cli.md](docs/monitor-cli.md) for testing WASAPI session monitoring without the UI.
 
-## Troubleshooting
+### Built With
 
-### 1. The music never ducks
+<p>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" /></a>
+  <a href="https://iced.rs/"><img src="https://img.shields.io/badge/iced-0.14-3584E4?style=for-the-badge" alt="iced 0.14" /></a>
+  <a href="https://learn.microsoft.com/en-us/windows/win32/coreaudio/wasapi"><img src="https://img.shields.io/badge/Windows-WASAPI-0078D4?style=for-the-badge" alt="Windows WASAPI" /></a>
+</p>
 
-Check that DeskDuck is enabled, the correct target application is selected, and at least one trigger application is checked.
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-In **Session activity** mode, the trigger application must be actively producing audio. Simply having the application open is not enough.
+## Contributing
 
-### 2. The music stays quiet
+Contributions are welcome. Check the [open issues](https://github.com/yerdnarthc/deskduck/issues) to report a bug, suggest a feature, or pick up an open task.
 
-DeskDuck remembers the volume from before the ducking cycle and uses that value when restoring the target.
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feat/your-feature`)
+3. Make your changes and run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`
+4. Commit your changes using Conventional Commits
+5. Open a Pull Request
 
-If the target disappears while it is ducked, DeskDuck keeps that saved value and can reconcile it when the target returns.
-
-### 3. An application behaves differently than expected
-
-Different desktop applications handle their audio differently, and some also change their behavior depending on their audio settings or driver.
-
-Open **Sessions** and watch the application's state while starting and stopping playback. That shows exactly what DeskDuck is seeing from Windows.
-
-### 4. An application does not appear in the list
-
-DeskDuck discovers applications from the audio sessions currently known to Windows.
-
-Starting playback in the application should normally make it appear, and newly created audio sessions are picked up while DeskDuck is running.
-
-## A Note About The Beta
-
-DeskDuck is currently a **v1.0.1-beta** release.
-
-The main workflow is in place, but desktop audio behavior can vary from one application and audio driver to another. The Sessions and Log windows are included specifically to make those differences easier to understand.
-
-Bug reports, feedback, and unusual use cases are welcome.
-
-This started as a tiny personal annoyance. It would be pretty cool if it ended up being useful to somebody else, too.
-
-## For Developers
-
-DeskDuck is a native WPF desktop application built with C# and NAudio around Windows audio sessions.
-
-The main project areas are:
-
-```text
-DeskDuck/
-├── Audio/
-├── Controls/
-├── Core/
-├── Models/
-├── Resources/
-├── Services/
-├── ViewModels/
-├── Views/
-└── Assets/
-```
-
-The core of the application lives in the session monitor, volume controller, ducking engine, settings service, and tray integration.
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT License. See [LICENSE](LICENSE) for details.
+
+## Acknowledgments
+
+- [iced](https://iced.rs/) (GUI framework and `tiny-skia` software renderer)
+- [windows-rs](https://github.com/microsoft/windows-rs) (Windows Core Audio / WASAPI bindings)
+- [tray-icon](https://github.com/tauri-apps/tray-icon) (Windows system tray integration)
+- [Gruvbox](https://github.com/morhetz/gruvbox) (color palette)
+- [Jost](https://indestructibletype.com/Jost.html) and [Iosevka](https://typeof.net/Iosevka/) (embedded fonts)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
