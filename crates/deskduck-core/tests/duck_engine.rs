@@ -157,6 +157,116 @@ fn activity_mode_ducks_on_configured_trigger_and_ignores_target_and_unconfigured
 }
 
 #[test]
+fn ducked_trigger_handoffs_publish_only_membership_changes_without_volume_writes() {
+    for trigger_mode in [TriggerMode::Activity, TriggerMode::Level] {
+        let settings = AppSettings {
+            trigger_mode,
+            threshold_db: -48.0,
+            trigger_processes: vec![pname("Call"), pname("Browser")],
+            attack_milliseconds: 0,
+            ..AppSettings::default()
+        };
+        let (mut engine, _) = DuckEngine::new(settings);
+        let now = Instant::now();
+        let refresh = |readings| EngineEvent::Refresh {
+            now,
+            readings,
+            target: target_present(0.8, "same-session"),
+        };
+        let _ = engine.handle_event(refresh(vec![active_reading("Call", -10.0)]));
+        assert_eq!(engine.state(), DuckState::Ducked);
+
+        for (readings, expected) in [
+            (
+                vec![
+                    active_reading("Call", -10.0),
+                    active_reading("Browser", -20.0),
+                ],
+                vec![pname("Call"), pname("Browser")],
+            ),
+            (
+                vec![
+                    active_reading("browser", -15.0),
+                    active_reading("Call", -8.0),
+                ],
+                vec![],
+            ),
+            (
+                vec![
+                    inactive_reading("Call", -60.0),
+                    active_reading("Browser", -12.0),
+                ],
+                vec![pname("Browser")],
+            ),
+            (vec![active_reading("Browser", -8.0)], vec![]),
+        ] {
+            let actions = engine.handle_event(refresh(readings));
+            assert_eq!(volume_actions(&actions), Vec::<f32>::new());
+            assert_eq!(engine.next_deadline(), None);
+            let updates: Vec<_> = actions
+                .iter()
+                .filter_map(|a| match a {
+                    EngineAction::StateChanged {
+                        state,
+                        active_triggers,
+                        reason,
+                        ..
+                    } => {
+                        assert_eq!(*state, DuckState::Ducked);
+                        assert_eq!(reason, engine.reason());
+                        Some(active_triggers)
+                    }
+                    _ => None,
+                })
+                .collect();
+            if expected.is_empty() {
+                assert_eq!(updates.len(), 0, "{trigger_mode:?}");
+            } else {
+                assert_eq!(updates, [&expected], "{trigger_mode:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn handoff_during_attack_preserves_the_ramp_and_does_not_duplicate_phase_events() {
+    let (mut engine, _) = DuckEngine::new(AppSettings {
+        trigger_processes: vec![pname("Call"), pname("Browser")],
+        attack_milliseconds: 100,
+        ..AppSettings::default()
+    });
+    let start = Instant::now();
+    for (elapsed, name) in [(0, "Call"), (10, "Browser")] {
+        let actions = engine.handle_event(EngineEvent::Refresh {
+            now: start + Duration::from_millis(elapsed),
+            readings: vec![active_reading(name, -12.0)],
+            target: target_present(0.8, "s1"),
+        });
+        let updates: Vec<_> = actions
+            .iter()
+            .filter_map(|action| match action {
+                EngineAction::StateChanged {
+                    state,
+                    active_triggers,
+                    ..
+                } => Some((*state, active_triggers.as_slice())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(updates, [(DuckState::Ducking, &[pname(name)][..])]);
+        assert_eq!(
+            engine.next_deadline(),
+            Some(start + Duration::from_millis(25))
+        );
+        assert_eq!(volume_actions(&actions).len(), 0);
+    }
+    let _ = engine.handle_event(EngineEvent::Tick {
+        now: start + Duration::from_millis(100),
+    });
+    assert_eq!(engine.state(), DuckState::Ducked);
+}
+
+#[test]
 fn disabling_restores_immediately_and_reenabling_returns_to_normal() {
     let t0 = Instant::now();
     let settings = AppSettings {

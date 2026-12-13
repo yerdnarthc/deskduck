@@ -568,10 +568,12 @@ impl DeskDuckApp {
     }
 
     fn commit_target_process(&mut self, process_name: ProcessName) {
-        self.target_input = process_name.as_str().to_owned();
-        if self.settings.target_process_name != process_name {
+        if apply_target_selection(
+            &mut self.settings.target_process_name,
+            &mut self.target_input,
+            process_name,
+        ) {
             self.target_volume = TargetVolume::Checking;
-            self.settings.target_process_name = process_name;
             self.persist_and_apply_settings();
         }
     }
@@ -676,6 +678,20 @@ fn tab_button(label: String, tab: Tab, active: Tab) -> Element<'static, Message>
         .into()
 }
 
+fn apply_target_selection(
+    current: &mut ProcessName,
+    input: &mut String,
+    selected: ProcessName,
+) -> bool {
+    let changed = *current != selected;
+    if changed {
+        *current = selected;
+    }
+    // Process identity ignores case, but the editor compares the displayed spelling.
+    current.as_str().clone_into(input);
+    changed
+}
+
 fn handle_keyboard_event((active, event): (Tab, keyboard::Event)) -> Option<Message> {
     let keyboard::Event::KeyPressed {
         key,
@@ -764,6 +780,27 @@ mod tests {
 
     use super::{WindowPresence, compute_meter_demand};
     use crate::tray::Tab;
+
+    #[test]
+    fn applying_or_picking_the_same_target_restores_its_saved_spelling() {
+        use super::{ProcessName, apply_target_selection, commit_target_input};
+        let mut current = commit_target_input("Spotify");
+        let mut input = "spotify".to_owned();
+        let typed = commit_target_input(&input);
+        let picked = ProcessName::new("SPOTIFY.exe").expect("valid picker name");
+        for selection in [typed, picked] {
+            assert!(!apply_target_selection(&mut current, &mut input, selection));
+            assert_eq!(input, "Spotify");
+            assert_eq!(current.as_str(), input);
+        }
+        assert!(apply_target_selection(
+            &mut current,
+            &mut input,
+            commit_target_input("Music.exe")
+        ));
+        assert_eq!(current.as_str(), "Music");
+        assert_eq!(input, "Music");
+    }
 
     #[test]
     fn tab_shortcuts_wrap_in_navigation_order() {

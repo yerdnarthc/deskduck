@@ -308,14 +308,29 @@ impl DuckEngine {
         } else {
             String::new()
         };
+        // Worker readings can arrive in any order. Both lists are deduplicated.
+        let triggers_changed = active_triggers.len() != self.active_triggers.len()
+            || active_triggers
+                .iter()
+                .any(|name| !self.active_triggers.contains(name));
         self.active_triggers = active_triggers;
 
+        let before_transition = actions.len();
         self.reconcile_pending_restore(now, target, &reason, actions);
 
         if should_duck {
             self.apply_should_duck(now, target, reason, actions);
         } else {
             self.apply_should_not_duck(now, actions);
+        }
+
+        // A handoff can leave the phase unchanged, with no ramp tick to notify observers.
+        if triggers_changed
+            && !actions[before_transition..]
+                .iter()
+                .any(|action| matches!(action, EngineAction::StateChanged { .. }))
+        {
+            self.emit_state_changed(actions);
         }
     }
 
