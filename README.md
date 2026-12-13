@@ -123,7 +123,7 @@ Download MuscDuck for Windows x64 from the [latest release](https://github.com/y
 4. Close the window to keep monitoring in the system tray. Double-click the tray icon or launch MuscDuck again to reopen the same instance.
 
 > **Upgrading from v1.0.1-beta (C# / .NET 10)?**
-> Exit v1 before starting v2. MuscDuck v2 reads your existing `%APPDATA%\MuscDuck\settings.json` automatically. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/muscduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/muscduck/tree/legacy/csharp-v1) branch.
+> Exit v1 before starting v2. MuscDuck v2 uses the same JSON format under `%APPDATA%\MuscDuck\settings.json` — copy your existing `%APPDATA%\DeskDuck\settings.json` there to carry over v1 settings. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/muscduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/muscduck/tree/legacy/csharp-v1) branch.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

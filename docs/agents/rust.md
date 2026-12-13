@@ -26,7 +26,7 @@ cargo test --workspace
 
 When diagnosing clippy failures under `rtk`, use `rtk bypass cargo clippy --workspace --all-targets -- -D warnings` so error lines are not condensed away. Note: `clippy::incompatible_msrv` checks std APIs only (not newer language syntax); run `cargo +<MSRV> check --workspace` (using `rust-version` from `Cargo.toml`) when that toolchain is installed locally.
 
-For `v1.0.1-beta` C# parity reference, read from git tag `v1.0.1-beta` (`git show v1.0.1-beta:MuscDuck/...`); working-tree `MuscDuck/` only holds ignored build artifacts.
+For `v1.0.1-beta` C# parity reference, read from git tag `v1.0.1-beta` (`git show v1.0.1-beta:DeskDuck/...`).
 
 Optional supply-chain check: `cargo audit`. (`cargo hack`, `cargo udeps`, and `cargo miri` are not currently configured.) After adding or reorganizing modules across tickets, run `codegraph sync` to keep the local `.codegraph/` index fresh.
 
