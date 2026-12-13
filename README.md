@@ -27,12 +27,12 @@ Stop pausing Spotify or digging into the Windows Volume Mixer every time you pre
 
 ## Features
 
-- **Only your music gets quiet.** DeskDuck touches your music app's Windows audio session and nothing else. Your DAW, game engine, call audio, and master volume stay right where you left them.
-- **Written in Rust, built to live in your tray.** One portable ~4 MiB `.exe` with no installer and no `.NET` runtime. Close it to the tray and it sits at ~1.2 MiB of RAM and 0% CPU, then pops back open in ~33 ms. You can leave it running all day and forget it is there.
-- **Trigger on activity or actual loudness.** Use Session activity to duck the moment a trigger app opens an audio stream, or switch to Audio level with a dBFS threshold so silent background streams never hold your music down.
-- **Shape the fade to fit your workflow.** Dial in Attack, Hold, and Release with live rotary knobs, then click Test Duck to hear the exact drop and return before you get back to work.
-- **Your volume always comes back.** DeskDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or DeskDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
-- **Fast Gruvbox Dark UI with full keyboard control.** Embedded fonts, crisp keyboard focus rings, and shortcuts to switch tabs or toggle ducking without taking your hands off the keyboard.
+- 🎵 **Only your music gets quiet.** DeskDuck touches your music app's Windows audio session and nothing else. Your DAW, game engine, call audio, and master volume stay right where you left them.
+- 🦀 **Written in Rust, built to live in your tray.** One portable ~4 MiB `.exe` with no installer and no `.NET` runtime. Close it to the tray and it sits at ~1.2 MiB of RAM and 0% CPU, then pops back open in ~33 ms. You can leave it running all day and forget it is there.
+- 🎚️ **Trigger on activity or actual loudness.** Use Session activity to duck the moment a trigger app opens an audio stream, or switch to Audio level with a dBFS threshold so silent background streams never hold your music down.
+- 🎛️ **Shape the fade to fit your workflow.** Dial in Attack, Hold, and Release with live rotary knobs, then click Test Duck to hear the exact drop and return before you get back to work.
+- 🛡️ **Your volume always comes back.** DeskDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or DeskDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
+- ⌨️ **Fast Gruvbox Dark UI with full keyboard control.** Embedded fonts, crisp keyboard focus rings, and shortcuts to switch tabs or toggle ducking without taking your hands off the keyboard.
 
 ## Screenshots
 
