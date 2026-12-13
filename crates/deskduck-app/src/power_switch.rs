@@ -6,6 +6,7 @@ use iced::widget::{container, stack};
 use iced::{Element, Event, Point, Rectangle, Renderer, Theme, keyboard, mouse};
 
 use crate::app::Message;
+use crate::focus_canvas::Focus;
 use crate::theme::{ACCENT, SP_1};
 
 pub(crate) fn focusable(toggle: Element<'static, Message>) -> Element<'static, Message> {
@@ -19,23 +20,6 @@ pub(crate) fn focusable(toggle: Element<'static, Message>) -> Element<'static, M
 
 struct FocusRing;
 
-#[derive(Default)]
-struct Focus {
-    focused: bool,
-}
-
-impl Focusable for Focus {
-    fn is_focused(&self) -> bool {
-        self.focused
-    }
-    fn focus(&mut self) {
-        self.focused = true;
-    }
-    fn unfocus(&mut self) {
-        self.focused = false;
-    }
-}
-
 impl canvas::Program<Message> for FocusRing {
     type State = Focus;
 
@@ -48,19 +32,20 @@ impl canvas::Program<Message> for FocusRing {
     ) -> Option<Action<Message>> {
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                let focused = cursor.is_over(bounds.shrink(SP_1));
-                if focused == state.focused {
-                    return None;
-                }
-                state.focused = focused;
-                Some(Action::request_redraw())
+                let redraw = *state == Focus::Keyboard;
+                *state = if cursor.is_over(bounds.shrink(SP_1)) {
+                    Focus::Pointer
+                } else {
+                    Focus::None
+                };
+                redraw.then(Action::request_redraw)
             }
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: Key::Named(Named::Space),
                 repeat: false,
                 modifiers,
                 ..
-            }) if state.focused && modifiers.is_empty() => {
+            }) if state.is_focused() && modifiers.is_empty() => {
                 Some(Action::publish(Message::ToggleEnabled).and_capture())
             }
             _ => None,
@@ -75,7 +60,7 @@ impl canvas::Program<Message> for FocusRing {
         bounds: Rectangle,
         _: mouse::Cursor,
     ) -> Vec<Geometry> {
-        if !state.focused {
+        if *state != Focus::Keyboard {
             return vec![];
         }
         let mut frame = Frame::new(renderer, bounds.size());
@@ -99,6 +84,25 @@ mod tests {
         key::{NativeCode, Physical},
     };
     use iced::widget::canvas::Program;
+
+    #[test]
+    fn clicking_a_tabbed_switch_clears_the_ring_but_keeps_focus() {
+        let mut state = Focus::default();
+        state.focus();
+        assert_eq!(state, Focus::Keyboard);
+        let bounds = Rectangle::with_size(iced::Size::new(200.0, 40.0));
+        let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        for x in [32.0, 140.0] {
+            let cursor = mouse::Cursor::Available(Point::new(x, 20.0));
+            let redraw = FocusRing.update(&mut state, &press, bounds, cursor);
+            assert!(redraw.is_some());
+            assert_eq!(state, Focus::Pointer);
+            assert!(state.is_focused());
+            state.focus();
+        }
+        let _ = FocusRing.update(&mut state, &press, bounds, mouse::Cursor::Unavailable);
+        assert!(!state.is_focused());
+    }
 
     #[test]
     fn space_toggles_once_only_with_focus_and_no_modifiers() {

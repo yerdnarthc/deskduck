@@ -8,6 +8,29 @@ use iced::{Element, Event, Fill, Length, Rectangle, Renderer, Size, Theme, mouse
 
 use crate::app::Message;
 
+/// Pointer focus keeps keyboard commands and Tab order without a navigation ring.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Focus {
+    #[default]
+    None,
+    Pointer,
+    Keyboard,
+}
+
+impl Focusable for Focus {
+    fn is_focused(&self) -> bool {
+        *self != Self::None
+    }
+
+    fn focus(&mut self) {
+        *self = Self::Keyboard;
+    }
+
+    fn unfocus(&mut self) {
+        *self = Self::None;
+    }
+}
+
 pub(crate) fn canvas<P: iced::widget::canvas::Program<Message> + 'static>(
     id: Option<&'static str>,
     program: P,

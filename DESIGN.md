@@ -369,7 +369,7 @@ Test Duck is available only for an applied music app with a confirmed session vo
 
 ### State and app selection
 
-The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with READY, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Auto ducking on or Auto ducking off label share a fixed 192 px width. A 1.5 px `ACCENT` focus outline surrounds both. READY with Waiting for a trigger means automation is on and the music is at normal volume. The track changes from `ACCENT` to `SURFACE_RAISED` when off. Keep the output on one line beneath DeskDuck. When the full name is too wide, show the device type, then shorten it with an ellipsis if necessary. Hover reveals the full output name.
+The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with READY, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Auto ducking on or Auto ducking off label share a fixed 192 px width. Tab or Shift+Tab draws a 1.5 px `ACCENT` outline around both. Clicking the switch or label clears the outline and keeps Space available. READY with Waiting for a trigger means automation is on and the music is at normal volume. The track changes from `ACCENT` to `SURFACE_RAISED` when off. Keep the output on one line beneath DeskDuck. When the full name is too wide, show the device type, then shorten it with an ellipsis if necessary. Hover reveals the full output name.
 
 The target field has a 1 px outline that changes from `BORDER_COLOR` to `TEXT_MUTED` on hover and `ACCENT` on focus. Enter applies the name. Escape closes the picker. Each trigger choice includes its 16 px checkbox, optional icon, label and clickable padding. The two detection modes use radio buttons. Audio level pairs the threshold with its release condition. At -48 dB, show Releases below -51 dB. When the cutoff is at or below the meter floor, show Releases when inactive.
 
@@ -377,7 +377,7 @@ The target field has a 1 px outline that changes from `BORDER_COLOR` to `TEXT_MU
 
 Sliders use a 4 px track and a circular handle with a 7.5 px radius. While dragging, the filled track uses `ACCENT_PRESSED` and the handle uses `ACCENT` with a `TEXT_PRIMARY` outline.
 
-The [rotary knob](crates/deskduck-app/src/rotary_knob.rs) reserves 84 px above the value and caption. Eleven ticks span 270 degrees. The 6 px active arc grows to 8.5 px during drag. Keyboard focus draws a 1.5 px outline inset by 4 px around the whole control. Preserve vertical drag, Shift-drag, wheel adjustment and double-click reset.
+The [rotary knob](crates/deskduck-app/src/rotary_knob.rs) reserves 84 px above the value and caption. Eleven ticks span 270 degrees. The 6 px active arc grows to 8.5 px during drag. Tab or Shift+Tab draws a 1.5 px outline inset by 4 px around the whole control. Clicking, dragging or adjusting the knob with the wheel clears its outline. Preserve vertical drag, Shift-drag, wheel adjustment and double-click reset.
 
 ### Keyboard and session feedback
 

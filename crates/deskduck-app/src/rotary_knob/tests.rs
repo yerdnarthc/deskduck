@@ -5,8 +5,9 @@ use iced::keyboard::{
 use iced::widget::canvas::Program;
 use iced::{Event, Point, Rectangle, mouse};
 
-use super::{RotaryKnob, State, Timing};
+use super::{Focus, RotaryKnob, State, Timing};
 use crate::app::Message;
+use iced::advanced::widget::operation::Focusable;
 
 const PRESS: Event = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
 const RELEASE: Event = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
@@ -33,6 +34,29 @@ fn send(knob: &RotaryKnob, state: &mut State, event: &Event, y: f32) -> Option<M
     let bounds = Rectangle::with_size(iced::Size::new(100.0, 120.0));
     let cursor = mouse::Cursor::Available(Point::new(50.0, y));
     knob.update(state, event, bounds, cursor)?.into_inner().0
+}
+
+#[test]
+fn pointer_settings_clear_tab_outlines_without_losing_knob_focus() {
+    for timing in [Timing::Attack, Timing::Hold, Timing::Release] {
+        let knob = RotaryKnob::new(timing, 0);
+        let mut state = State::default();
+        state.focus();
+        assert_eq!(state.focus, Focus::Keyboard);
+        send(&knob, &mut state, &PRESS, 50.0);
+        send(&knob, &mut state, &moved(30.0), 30.0);
+        assert_eq!(state.focus, Focus::Pointer);
+        send(&knob, &mut state, &RELEASE, 30.0);
+        assert!(state.is_focused());
+        state.focus();
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+        });
+        send(&knob, &mut state, &wheel, 50.0);
+        assert_eq!(state.focus, Focus::Pointer);
+        state.unfocus();
+        assert!(!state.is_focused());
+    }
 }
 
 #[test]
