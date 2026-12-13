@@ -205,6 +205,12 @@ components:
     typography: "{typography.field}"
     backgroundColor: "{colors.BG_HARD}"
     textColor: "{colors.TEXT_PRIMARY}"
+  target-input-hovered:
+    rounded: "{rounded.control}"
+    padding: 8px 12px
+    typography: "{typography.field}"
+    backgroundColor: "{colors.SURFACE}"
+    textColor: "{colors.TEXT_PRIMARY}"
   target-input-disabled:
     rounded: "{rounded.control}"
     padding: 8px 12px
@@ -250,11 +256,11 @@ components:
   trigger-box:
     rounded: "{rounded.small}"
     size: 16px
-    backgroundColor: "{colors.BG_BASE}"
+    backgroundColor: "{colors.CONTROL_EDGE}"
   trigger-box-hovered:
     rounded: "{rounded.small}"
     size: 16px
-    backgroundColor: "{colors.SURFACE_RAISED}"
+    backgroundColor: "{colors.TEXT_MUTED}"
   trigger-box-checked:
     rounded: "{rounded.small}"
     size: 16px
@@ -270,7 +276,7 @@ components:
   trigger-box-disabled:
     rounded: "{rounded.small}"
     size: 16px
-    backgroundColor: "{colors.BG_BASE}"
+    backgroundColor: "{colors.SURFACE_RAISED}"
   slider-track:
     height: 4px
     rounded: "{rounded.rail}"
@@ -322,10 +328,10 @@ The [Gruvbox Dark theme](crates/deskduck-app/src/theme.rs) defines the palette. 
 | `BG_BASE` | Window body and unchecked boxes |
 | `BG_HARD` | Header, tab strip, input and app lists, plus text on selected tabs |
 | `SURFACE`, `SURFACE_RAISED` | Secondary button press and rest respectively. The latter also draws rules. |
-| `BORDER_COLOR` | Resting button and input outlines, inactive knob track and disabled state dot |
-| `CONTROL_EDGE` | Unchecked checkbox outlines at rest and unfilled slider tracks. Keep at least 3:1 contrast against both `BG_HARD` and `BG_BASE`. |
+| `BORDER_COLOR` | Resting button outlines, inactive knob track and disabled state dot |
+| `CONTROL_EDGE` | Unchecked checkbox fills at rest and unfilled slider tracks. Keep at least 3:1 contrast against both `BG_HARD` and `BG_BASE`. |
 | `TEXT_PRIMARY` | Main copy, normal state dot and knob pointer |
-| `TEXT_MUTED`, `TEXT_FAINT` | Supporting labels and inactive tabs use the former. Placeholder text and dial ticks use the latter. |
+| `TEXT_MUTED`, `TEXT_FAINT` | Supporting labels, placeholders and inactive tabs use the former. Dial ticks use the latter. |
 | `ACCENT` | Selected tab, Test Duck, checked controls, focus, volume values and active dial arc. Also the iced warning color. |
 | `ACCENT_HOVER`, `ACCENT_PRESSED` | Hover and press feedback on primary controls |
 | `ACCENT_SOFT`, `ACCENT_SOFT_BORDER` | Session causing a duck, with 18% fill and 35% outline. Text selection also uses 35%. |
@@ -378,7 +384,7 @@ Test Duck is available only for an applied music app with a confirmed session vo
 
 The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with READY, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Auto ducking on or Auto ducking off label share a fixed 192 px width. Tab or Shift+Tab draws a 1.5 px `ACCENT` outline around both. Clicking the switch or label clears the outline and keeps Space available. READY with Waiting for a trigger means automation is on and the music is at normal volume. The track changes from `ACCENT` to `SURFACE_RAISED` when off. Keep the output on one line beneath DeskDuck. When the full name is too wide, show the device type, then shorten it with an ellipsis if necessary. Hover reveals the full output name.
 
-The target field has a 1 px outline that changes from `BORDER_COLOR` to `TEXT_MUTED` on hover and `ACCENT` on focus. Enter applies the name. Escape closes the picker. Each trigger choice includes its 16 px checkbox, optional icon, label and clickable padding. The two detection modes use radio buttons. Audio level pairs the threshold with its release condition. At -48 dB, show Releases below -51 dB. When the cutoff is at or below the meter floor, show Releases when inactive.
+The Music app field uses `BG_HARD` at rest and `SURFACE` on hover. Only focus draws a 1 px `ACCENT` outline. Checkboxes use flat fills without outlines. Unchecked boxes use `CONTROL_EDGE` and brighten to `TEXT_MUTED` on hover. Checked boxes use `ACCENT` and `ACCENT_HOVER` with a `BG_HARD` checkmark. Enter applies the name. Escape closes the picker. Each trigger choice includes its 16 px checkbox, optional icon, label and clickable padding. The two detection modes use radio buttons. Audio level pairs the threshold with its release condition. At -48 dB, show Releases below -51 dB. When the cutoff is at or below the meter floor, show Releases when inactive.
 
 ### Sliders and timing knobs
 

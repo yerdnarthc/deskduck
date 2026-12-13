@@ -336,52 +336,43 @@ pub(crate) fn power_toggler(_theme: &Theme, status: toggler::Status) -> toggler:
 }
 
 pub(crate) fn app_text_input(_theme: &Theme, status: text_input::Status) -> text_input::Style {
-    let (bg, border_color, value) = match status {
-        text_input::Status::Active => (BG_HARD, BORDER_COLOR, TEXT_PRIMARY),
-        text_input::Status::Hovered => (BG_HARD, TEXT_MUTED, TEXT_PRIMARY),
-        text_input::Status::Focused { .. } => (BG_HARD, ACCENT, TEXT_PRIMARY),
-        text_input::Status::Disabled => (SURFACE, SURFACE_RAISED, TEXT_FAINT),
+    let (bg, value) = match status {
+        text_input::Status::Active | text_input::Status::Focused { .. } => (BG_HARD, TEXT_PRIMARY),
+        text_input::Status::Hovered => (SURFACE, TEXT_PRIMARY),
+        text_input::Status::Disabled => (SURFACE, TEXT_FAINT),
     };
     text_input::Style {
         background: Background::Color(bg),
         border: Border {
-            color: border_color,
-            width: 1.0,
+            color: ACCENT,
+            width: if matches!(status, text_input::Status::Focused { .. }) {
+                1.0
+            } else {
+                0.0
+            },
             radius: Radius::new(6.0),
         },
         icon: TEXT_MUTED,
-        placeholder: TEXT_FAINT,
+        placeholder: TEXT_MUTED,
         value,
         selection: iced::color!(0x00FA_AC43, 0.35),
     }
 }
 
 pub(crate) fn app_checkbox(_theme: &Theme, status: checkbox::Status) -> checkbox::Style {
-    let (bg, icon_color, border_color, text_color) = match status {
-        checkbox::Status::Active { is_checked: true } => (ACCENT, BG_HARD, ACCENT, TEXT_PRIMARY),
-        checkbox::Status::Hovered { is_checked: true } => {
-            (ACCENT_HOVER, BG_HARD, ACCENT_HOVER, TEXT_PRIMARY)
-        }
-        checkbox::Status::Active { is_checked: false } => {
-            (BG_BASE, TEXT_PRIMARY, CONTROL_EDGE, TEXT_PRIMARY)
-        }
-        checkbox::Status::Hovered { is_checked: false } => {
-            (SURFACE_RAISED, TEXT_PRIMARY, ACCENT, TEXT_PRIMARY)
-        }
-        checkbox::Status::Disabled { is_checked: true } => {
-            (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR, TEXT_FAINT)
-        }
-        checkbox::Status::Disabled { is_checked: false } => {
-            (BG_BASE, TEXT_FAINT, SURFACE_RAISED, TEXT_FAINT)
-        }
+    let (bg, icon_color, text_color) = match status {
+        checkbox::Status::Active { is_checked: true } => (ACCENT, BG_HARD, TEXT_PRIMARY),
+        checkbox::Status::Hovered { is_checked: true } => (ACCENT_HOVER, BG_HARD, TEXT_PRIMARY),
+        checkbox::Status::Active { is_checked: false } => (CONTROL_EDGE, BG_HARD, TEXT_PRIMARY),
+        checkbox::Status::Hovered { is_checked: false } => (TEXT_MUTED, BG_HARD, TEXT_PRIMARY),
+        checkbox::Status::Disabled { .. } => (SURFACE_RAISED, TEXT_FAINT, TEXT_FAINT),
     };
     checkbox::Style {
         background: Background::Color(bg),
         icon_color,
         border: Border {
-            color: border_color,
-            width: 1.0,
             radius: Radius::new(4.0),
+            ..Border::default()
         },
         text_color: Some(text_color),
     }
@@ -476,7 +467,7 @@ pub(crate) fn app_scrollable(theme: &Theme, status: scrollable::Status) -> scrol
 #[cfg(test)]
 mod tests {
     use iced::Background;
-    use iced::widget::{button, checkbox, scrollable, slider};
+    use iced::widget::{button, checkbox, scrollable, slider, text_input};
 
     use super::{
         SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, dropdown_row_button,
@@ -515,21 +506,49 @@ mod tests {
     }
 
     #[test]
-    fn unchecked_boxes_and_unfilled_tracks_keep_three_to_one_contrast() {
+    fn music_field_only_draws_an_outline_on_focus() {
         let theme = gruvbox_theme();
         for status in [
-            checkbox::Status::Active { is_checked: false },
-            checkbox::Status::Hovered { is_checked: false },
+            text_input::Status::Active,
+            text_input::Status::Hovered,
+            text_input::Status::Disabled,
         ] {
-            let style = super::app_checkbox(&theme, status);
-            let Background::Color(interior) = style.background else {
-                panic!("expected a solid checkbox background");
-            };
-            for surface in [super::BG_HARD, super::BG_BASE, interior] {
-                let ratio = style.border.color.relative_contrast(surface);
-                assert!(ratio >= 3.0, "checkbox {status:?} on {surface:?}: {ratio}");
+            assert_eq!(super::app_text_input(&theme, status).border.width, 0.0);
+        }
+        for is_hovered in [false, true] {
+            let style = super::app_text_input(&theme, text_input::Status::Focused { is_hovered });
+            assert!(style.border.width >= 1.0);
+            assert!(style.border.color.relative_contrast(super::BG_BASE) >= 3.0);
+        }
+    }
+
+    #[test]
+    fn borderless_checkboxes_keep_three_to_one_contrast() {
+        let theme = gruvbox_theme();
+        for is_checked in [false, true] {
+            for status in [
+                checkbox::Status::Active { is_checked },
+                checkbox::Status::Hovered { is_checked },
+            ] {
+                let style = super::app_checkbox(&theme, status);
+                assert_eq!(style.border.width, 0.0);
+                let Background::Color(fill) = style.background else {
+                    panic!("expected a solid checkbox background");
+                };
+                for surface in [super::BG_HARD, super::BG_BASE] {
+                    let ratio = fill.relative_contrast(surface);
+                    assert!(ratio >= 3.0, "checkbox {status:?} on {surface:?}: {ratio}");
+                }
+                if is_checked {
+                    assert!(style.icon_color.relative_contrast(fill) >= 3.0);
+                }
             }
         }
+    }
+
+    #[test]
+    fn unfilled_tracks_keep_three_to_one_contrast() {
+        let theme = gruvbox_theme();
         for status in [
             slider::Status::Active,
             slider::Status::Hovered,
