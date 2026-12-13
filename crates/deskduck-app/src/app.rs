@@ -28,7 +28,7 @@ use crate::controls::{
     reveal_focus, snap_threshold_db, view_controls,
 };
 use crate::dark_mode;
-use crate::help::view_help;
+use crate::help::{HelpTopic, help_scroll_id, view_help};
 use crate::log_view::{
     LogViewState, MAX_LOG_LINES, format_log_entry, local_time_hms, push_log_line, view_log,
 };
@@ -65,6 +65,7 @@ pub(crate) enum Message {
     WindowResized(window::Id, Size),
     ToggleSessionDetails,
     ScrollSessions(SessionScroll),
+    SelectHelpTopic(HelpTopic),
     SelectTab(Tab),
     ToggleEnabled,
     TestDuck,
@@ -131,6 +132,7 @@ pub(crate) struct DeskDuckApp {
     target_input: String,
     target_picker_open: bool,
     active_tab: Tab,
+    help_topic: HelpTopic,
     meter_demand: MeterDemand,
     main_window: Option<window::Id>,
     window_width: f32,
@@ -142,6 +144,18 @@ pub(crate) struct DeskDuckApp {
 }
 
 impl DeskDuckApp {
+    fn select_help_topic(&mut self, topic: HelpTopic) -> Task<Message> {
+        self.help_topic = topic;
+        operation::snap_to(help_scroll_id(), scrollable::RelativeOffset::START)
+    }
+
+    fn select_tab(&mut self, tab: Tab) -> Task<Message> {
+        self.active_tab = tab;
+        self.target_picker_open = false;
+        self.sync_meter_demand();
+        self.snap_log_if_needed()
+    }
+
     pub(crate) fn boot(config: BootConfig) -> (Self, Task<Message>) {
         let icon_rgba = Arc::new(decode_embedded_icon());
         let logo_handle = image::Handle::from_rgba(icon_rgba.1, icon_rgba.2, icon_rgba.0.clone());
@@ -184,6 +198,7 @@ impl DeskDuckApp {
             target_input,
             target_picker_open: false,
             active_tab: Tab::Controls,
+            help_topic: HelpTopic::default(),
             meter_demand: MeterDemand::Idle,
             main_window: Some(id),
             window_width: DEFAULT_WINDOW_WIDTH,
@@ -218,6 +233,7 @@ impl DeskDuckApp {
             Message::WindowCloseRequested(id) => self.handle_window_close_requested(id),
             Message::WindowResized(id, size) => self.handle_window_resize(id, size),
             Message::ScrollSessions(scroll) => scroll.task(),
+            Message::SelectHelpTopic(topic) => self.select_help_topic(topic),
             Message::ToggleSessionDetails => {
                 self.session_details = !self.session_details;
                 Task::none()
@@ -227,12 +243,7 @@ impl DeskDuckApp {
             Message::Daemon(DaemonEvent::TrayAction(action)) => self.handle_tray_action(action),
             Message::Daemon(DaemonEvent::SessionEnding) => self.exit_cleanly(),
             Message::Daemon(DaemonEvent::Audio(event)) => self.handle_audio_event(event),
-            Message::SelectTab(tab) => {
-                self.active_tab = tab;
-                self.target_picker_open = false;
-                self.sync_meter_demand();
-                self.snap_log_if_needed()
-            }
+            Message::SelectTab(tab) => self.select_tab(tab),
             Message::ToggleEnabled => {
                 self.toggle_enabled();
                 Task::none()
@@ -373,7 +384,7 @@ impl DeskDuckApp {
                 };
                 view_log(&view_state)
             }
-            Tab::Help => view_help(),
+            Tab::Help => view_help(self.help_topic),
         };
 
         let root = column![header, tab_bar, body]
@@ -715,6 +726,9 @@ fn handle_keyboard_event((active, event): (Tab, keyboard::Event)) -> Option<Mess
         return None;
     };
     match key {
+        Key::Character(c) if active == Tab::Help && modifiers == Modifiers::CTRL && !repeat => {
+            HelpTopic::from_shortcut(c.as_str()).map(Message::SelectHelpTopic)
+        }
         Key::Character(c)
             if active == Tab::Sessions
                 && modifiers == Modifiers::CTRL
