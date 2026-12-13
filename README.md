@@ -66,12 +66,23 @@ https://github.com/user-attachments/assets/e6af1685-6954-495e-93ca-0be0da867962
 
 ## Features
 
-- 🎵 **Only your music gets quiet.** MuscDuck touches your music app's Windows audio session and nothing else. Your DAW, game engine, call audio, and master volume stay right where you left them.
-- 🦀 **Written in Rust, built to live in your tray.** Install with the Windows Setup Wizard or run the standalone ~4 MiB portable `.exe` — no `.NET` runtime required. Close it to the tray and it sits at ~1.2 MiB of RAM and 0% CPU, then pops back open in ~33 ms. You can leave it running all day and forget it is there.
-- 🎚️ **Trigger on activity or actual loudness.** Use Session activity to duck the moment a trigger app opens an audio stream, or switch to Audio level with a dBFS threshold so silent background streams never hold your music down.
-- 🎛️ **Shape the fade to fit your workflow.** Dial in Attack, Hold, and Release with live rotary knobs, then click Test Duck to hear the exact drop and return before you get back to work.
-- 🛡️ **Your volume always comes back.** MuscDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or MuscDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
-- ⌨️ **Fast Gruvbox Dark UI with full keyboard control.** Embedded fonts, crisp keyboard focus rings, and shortcuts to switch tabs or toggle ducking without taking your hands off the keyboard.
+- 🎵 **Only your music gets quiet.**<br />
+  MuscDuck touches your music app's Windows audio session and nothing else. Your DAW, game engine, call audio, and master volume stay right where you left them.
+
+- 🦀 **Written in Rust, built to live in your tray.**<br />
+  Install with the Windows Setup Wizard or run the standalone ~4 MiB portable `.exe` with no `.NET` runtime required. Close it to the tray and it sits at ~1.2 MiB of RAM and 0% CPU, then pops back open in ~33 ms. You can leave it running all day and forget it is there.
+
+- 🎚️ **Trigger on activity or actual loudness.**<br />
+  Use Session activity to duck the moment a trigger app opens an audio stream, or switch to Audio level with a dBFS threshold so silent background streams never hold your music down.
+
+- 🎛️ **Shape the fade to fit your workflow.**<br />
+  Dial in Attack, Hold, and Release with live rotary knobs, then click Test Duck to hear the exact drop and return before you get back to work.
+
+- 🛡️ **Your volume always comes back.**<br />
+  MuscDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or MuscDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
+
+- ⌨️ **Fast Gruvbox Dark UI with full keyboard control.**<br />
+  Embedded fonts, crisp keyboard focus rings, and shortcuts to switch tabs or toggle ducking without taking your hands off the keyboard.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -112,8 +123,8 @@ https://github.com/user-attachments/assets/e6af1685-6954-495e-93ca-0be0da867962
 
 Download MuscDuck for Windows x64 from the [latest release](https://github.com/yerdnarthc/muscduck/releases) (see [Code Signing Policy](docs/CODE_SIGNING.md) for signing, checksums, and privacy details):
 
-- **Windows Setup Wizard (Recommended):** `MuscDuck-<version>-Setup.exe` — installs per-user by default under `%LocalAppData%\Programs\MuscDuck\` without UAC (optional All Users mode), adds a Start Menu shortcut, and offers optional Desktop shortcut, Start with Windows, and Launch on finish. Upgrades close a running tray instance cleanly and preserve `%APPDATA%\MuscDuck\settings.json`. Uninstall cleanly via Windows Add/Remove Programs (settings are kept unless you opt in to delete them).
-- **Standalone Portable Binary:** `MuscDuck-<version>-portable.exe` — single `.exe` with no installer or `.NET` runtime required.
+- **Windows Setup Wizard (Recommended):** `MuscDuck-<version>-Setup.exe` installs per-user by default under `%LocalAppData%\Programs\MuscDuck\` without UAC (optional All Users mode), adds a Start Menu shortcut, and offers optional Desktop shortcut, Start with Windows, and Launch on finish. Upgrades close a running tray instance cleanly and preserve `%APPDATA%\MuscDuck\settings.json`. Uninstall cleanly via Windows Add/Remove Programs (settings are kept unless you opt in to delete them).
+- **Standalone Portable Binary:** `MuscDuck-<version>-portable.exe`, a single `.exe` with no installer or `.NET` runtime required.
 
 ### Setup
 
@@ -123,7 +134,7 @@ Download MuscDuck for Windows x64 from the [latest release](https://github.com/y
 4. Close the window to keep monitoring in the system tray. Double-click the tray icon or launch MuscDuck again to reopen the same instance.
 
 > **Upgrading from v1.0.1-beta (C# / .NET 10)?**
-> Exit v1 before starting v2. MuscDuck v2 uses the same JSON format under `%APPDATA%\MuscDuck\settings.json` — copy your existing `%APPDATA%\DeskDuck\settings.json` there to carry over v1 settings. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/muscduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/muscduck/tree/legacy/csharp-v1) branch.
+> Exit v1 before starting v2. MuscDuck v2 uses the same JSON format under `%APPDATA%\MuscDuck\settings.json`. Copy your existing `%APPDATA%\DeskDuck\settings.json` there to carry over v1 settings. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/muscduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/muscduck/tree/legacy/csharp-v1) branch.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
