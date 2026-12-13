@@ -62,7 +62,7 @@ Stop pausing Spotify or digging into the Windows Volume Mixer every time you pre
 
 ## Demo
 
-https://github.com/user-attachments/assets/dd12a926-7ee6-45a8-8646-e4beb4b93c30
+https://github.com/user-attachments/assets/e6af1685-6954-495e-93ca-0be0da867962
 
 ## Features
 
