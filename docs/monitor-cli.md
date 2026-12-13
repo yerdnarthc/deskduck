@@ -1,13 +1,13 @@
-# DeskDuck Headless Monitor CLI Guide
+# MuscDuck Headless Monitor CLI Guide
 
-The `monitor` example in `deskduck-audio` is a standalone, headless Windows Core Audio (WASAPI) CLI for running and verifying live automatic ducking before the desktop UI is attached.
+The `monitor` example in `muscduck-audio` is a standalone, headless Windows Core Audio (WASAPI) CLI for running and verifying live automatic ducking before the desktop UI is attached.
 
 ## Running the CLI
 
 From the repository root:
 
 ```powershell
-cargo run -p deskduck-audio --example monitor -- [OPTIONS]
+cargo run -p muscduck-audio --example monitor -- [OPTIONS]
 ```
 
 > **Note:** The `--` separator tells Cargo that everything after it belongs to the `monitor` CLI rather than Cargo itself.
@@ -15,7 +15,7 @@ cargo run -p deskduck-audio --example monitor -- [OPTIONS]
 For faster startup on repeated runs, build once in release mode and run the binary directly:
 
 ```powershell
-cargo build -p deskduck-audio --example monitor --release
+cargo build -p muscduck-audio --example monitor --release
 .\target\release\examples\monitor.exe --target Spotify --trigger Brave
 ```
 
@@ -23,8 +23,8 @@ cargo build -p deskduck-audio --example monitor --release
 
 ## Configuration Precedence & Safety
 
-1. On startup, the CLI loads your saved `%AppData%\DeskDuck\settings.json` (falling back to `AppSettings::default()` if none exists).
-2. Any CLI flags you pass override those loaded values **in memory only** — the CLI **never** overwrites `%AppData%\DeskDuck\settings.json`.
+1. On startup, the CLI loads your saved `%AppData%\MuscDuck\settings.json` (falling back to `AppSettings::default()` if none exists).
+2. Any CLI flags you pass override those loaded values **in memory only** — the CLI **never** overwrites `%AppData%\MuscDuck\settings.json`.
 3. Passing one or more `--trigger` flags **replaces** the loaded trigger list for that run.
 4. Ducking is always enabled (`enabled = true`) while `monitor` is running.
 5. Pressing `Ctrl+C`, `Ctrl+Break`, or closing the console window triggers `RestoreForExit`, restoring the target app's volume before the process exits.
@@ -68,27 +68,27 @@ cargo build -p deskduck-audio --example monitor --release
 
 ### Duck Spotify when Brave or Discord plays (Activity mode)
 ```powershell
-cargo run -p deskduck-audio --example monitor -- --target Spotify --trigger Brave --trigger Discord
+cargo run -p muscduck-audio --example monitor -- --target Spotify --trigger Brave --trigger Discord
 ```
 
 ### Duck Spotify on loud audio only (Level mode + live meters)
 ```powershell
-cargo run -p deskduck-audio --example monitor -- --target Spotify --trigger FL64 --mode level --threshold -36 --meters
+cargo run -p muscduck-audio --example monitor -- --target Spotify --trigger FL64 --mode level --threshold -36 --meters
 ```
 
 ### Fast drop, long hold, gentle fade-back
 ```powershell
-cargo run -p deskduck-audio --example monitor -- --target Spotify --trigger Brave --duck 0.15 --attack 50 --hold 1200 --release 1500
+cargo run -p muscduck-audio --example monitor -- --target Spotify --trigger Brave --duck 0.15 --attack 50 --hold 1200 --release 1500
 ```
 
 ### Instant snap (no ramps)
 ```powershell
-cargo run -p deskduck-audio --example monitor -- --target Spotify --trigger Brave --attack 0 --hold 200 --release 0
+cargo run -p muscduck-audio --example monitor -- --target Spotify --trigger Brave --attack 0 --hold 200 --release 0
 ```
 
 ### Verify volume control immediately with Test Duck
 ```powershell
-cargo run -p deskduck-audio --example monitor -- --target Spotify --test-duck
+cargo run -p muscduck-audio --example monitor -- --target Spotify --test-duck
 ```
 
 ---

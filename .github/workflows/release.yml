@@ -65,7 +65,7 @@ jobs:
               $version = $env:INPUT_VERSION.Trim().TrimStart('v')
             } else {
               $meta = cargo metadata --format-version 1 --no-deps | ConvertFrom-Json
-              $version = ($meta.packages | Where-Object { $_.name -eq 'deskduck-app' } | Select-Object -First 1).version
+              $version = ($meta.packages | Where-Object { $_.name -eq 'muscduck-app' } | Select-Object -First 1).version
             }
             $tag = "v$version"
             $isTag = 'false'
@@ -87,29 +87,29 @@ jobs:
       - name: Build release binary
         run: cargo build --release
 
-      - name: Upload unsigned DeskDuck.exe for SignPath
+      - name: Upload unsigned MuscDuck.exe for SignPath
         id: upload-unsigned-exe
         if: vars.SIGNPATH_ORG_ID != ''
         uses: actions/upload-artifact@v4
         with:
-          name: unsigned-deskduck-exe-${{ steps.meta.outputs.version }}
-          path: target/release/DeskDuck.exe
+          name: unsigned-muscduck-exe-${{ steps.meta.outputs.version }}
+          path: target/release/MuscDuck.exe
           retention-days: 1
           if-no-files-found: error
 
-      - name: Sign DeskDuck.exe via SignPath
+      - name: Sign MuscDuck.exe via SignPath
         if: vars.SIGNPATH_ORG_ID != ''
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORG_ID }}
-          project-slug: deskduck
+          project-slug: muscduck
           signing-policy-slug: release-signing
           github-artifact-id: ${{ steps.upload-unsigned-exe.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signed-exe
 
-      - name: Replace DeskDuck.exe with signed binary
+      - name: Replace MuscDuck.exe with signed binary
         if: vars.SIGNPATH_ORG_ID != ''
         shell: pwsh
         run: |
@@ -117,11 +117,11 @@ jobs:
           Get-ChildItem -LiteralPath 'signed-exe' -Filter '*.zip' -File | ForEach-Object {
             Expand-Archive -LiteralPath $_.FullName -DestinationPath 'signed-exe\extracted' -Force
           }
-          $signedExe = Get-ChildItem -LiteralPath 'signed-exe' -Filter 'DeskDuck.exe' -File -Recurse | Select-Object -First 1
+          $signedExe = Get-ChildItem -LiteralPath 'signed-exe' -Filter 'MuscDuck.exe' -File -Recurse | Select-Object -First 1
           if (-not $signedExe) {
-            throw "Signed DeskDuck.exe not found under signed-exe"
+            throw "Signed MuscDuck.exe not found under signed-exe"
           }
-          Copy-Item -LiteralPath $signedExe.FullName -Destination 'target\release\DeskDuck.exe' -Force
+          Copy-Item -LiteralPath $signedExe.FullName -Destination 'target\release\MuscDuck.exe' -Force
 
       - name: Package portable binary
         shell: pwsh
@@ -130,8 +130,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          $portablePath = "dist\DeskDuck-$($env:RELEASE_VERSION)-portable.exe"
-          Copy-Item -LiteralPath 'target\release\DeskDuck.exe' -Destination $portablePath -Force
+          $portablePath = "dist\MuscDuck-$($env:RELEASE_VERSION)-portable.exe"
+          Copy-Item -LiteralPath 'target\release\MuscDuck.exe' -Destination $portablePath -Force
 
       - name: Compile Inno Setup installer
         shell: pwsh
@@ -162,14 +162,14 @@ jobs:
             throw "ISCC.exe not found after installation"
           }
 
-          $exeSource = (Resolve-Path 'target\release\DeskDuck.exe').Path
+          $exeSource = (Resolve-Path 'target\release\MuscDuck.exe').Path
           $outputDir = (Resolve-Path 'dist').Path
-          & $iscc "/DMyAppVersion=$($env:RELEASE_VERSION)" "/DMyAppExeSource=$exeSource" "/DMyOutputDir=$outputDir" installer\deskduck.iss
+          & $iscc "/DMyAppVersion=$($env:RELEASE_VERSION)" "/DMyAppExeSource=$exeSource" "/DMyOutputDir=$outputDir" installer\muscduck.iss
           if ($LASTEXITCODE -ne 0) {
             throw "ISCC.exe failed with exit code $LASTEXITCODE"
           }
 
-          $setupPath = Join-Path $outputDir "DeskDuck-$($env:RELEASE_VERSION)-Setup.exe"
+          $setupPath = Join-Path $outputDir "MuscDuck-$($env:RELEASE_VERSION)-Setup.exe"
           if (-not (Test-Path -LiteralPath $setupPath)) {
             throw "Expected installer output not found: $setupPath"
           }
@@ -179,8 +179,8 @@ jobs:
         if: vars.SIGNPATH_ORG_ID != ''
         uses: actions/upload-artifact@v4
         with:
-          name: unsigned-deskduck-setup-${{ steps.meta.outputs.version }}
-          path: dist/DeskDuck-${{ steps.meta.outputs.version }}-Setup.exe
+          name: unsigned-muscduck-setup-${{ steps.meta.outputs.version }}
+          path: dist/MuscDuck-${{ steps.meta.outputs.version }}-Setup.exe
           retention-days: 1
           if-no-files-found: error
 
@@ -190,7 +190,7 @@ jobs:
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORG_ID }}
-          project-slug: deskduck
+          project-slug: muscduck
           signing-policy-slug: release-signing
           github-artifact-id: ${{ steps.upload-unsigned-setup.outputs.artifact-id }}
           wait-for-completion: true
@@ -203,7 +203,7 @@ jobs:
           RELEASE_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $expectedName = "DeskDuck-$($env:RELEASE_VERSION)-Setup.exe"
+          $expectedName = "MuscDuck-$($env:RELEASE_VERSION)-Setup.exe"
           Get-ChildItem -LiteralPath 'signed-setup' -Filter '*.zip' -File | ForEach-Object {
             Expand-Archive -LiteralPath $_.FullName -DestinationPath 'signed-setup\extracted' -Force
           }
@@ -225,18 +225,18 @@ jobs:
             -Version $env:RELEASE_VERSION `
             -Tag $env:RELEASE_TAG `
             -Repository $env:GITHUB_REPO `
-            -InstallerPath "dist\DeskDuck-$($env:RELEASE_VERSION)-Setup.exe" `
-            -PortablePath "dist\DeskDuck-$($env:RELEASE_VERSION)-portable.exe" `
+            -InstallerPath "dist\MuscDuck-$($env:RELEASE_VERSION)-Setup.exe" `
+            -PortablePath "dist\MuscDuck-$($env:RELEASE_VERSION)-portable.exe" `
             -OutputPath "dist\update-manifest.json"
           Get-Content -LiteralPath "dist\update-manifest.json"
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: deskduck-${{ steps.meta.outputs.version }}
+          name: muscduck-${{ steps.meta.outputs.version }}
           path: |
-            dist/DeskDuck-${{ steps.meta.outputs.version }}-Setup.exe
-            dist/DeskDuck-${{ steps.meta.outputs.version }}-portable.exe
+            dist/MuscDuck-${{ steps.meta.outputs.version }}-Setup.exe
+            dist/MuscDuck-${{ steps.meta.outputs.version }}-portable.exe
             dist/update-manifest.json
           if-no-files-found: error
 
@@ -259,10 +259,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: DeskDuck ${{ steps.meta.outputs.tag }}
+          name: MuscDuck ${{ steps.meta.outputs.tag }}
           body_path: dist/release-notes.md
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           files: |
-            dist/DeskDuck-${{ steps.meta.outputs.version }}-Setup.exe
-            dist/DeskDuck-${{ steps.meta.outputs.version }}-portable.exe
+            dist/MuscDuck-${{ steps.meta.outputs.version }}-Setup.exe
+            dist/MuscDuck-${{ steps.meta.outputs.version }}-portable.exe
             dist/update-manifest.json

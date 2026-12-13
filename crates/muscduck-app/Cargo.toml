@@ -1,0 +1,42 @@
+[package]
+name = "muscduck-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "MuscDuck"
+path = "src/main.rs"
+
+[dependencies]
+crossbeam-channel.workspace = true
+futures-executor.workspace = true
+muscduck-core.workspace = true
+muscduck-audio.workspace = true
+iced.workspace = true
+png.workspace = true
+thiserror.workspace = true
+tray-icon.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Recovery",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[lints]
+workspace = true

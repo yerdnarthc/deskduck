@@ -1,10 +1,10 @@
-# git-cliff configuration for DeskDuck
+# git-cliff configuration for MuscDuck
 # https://git-cliff.org/docs/configuration
 
 [changelog]
 header = """
 # Changelog\n
-All notable changes to DeskDuck will be documented in this file.\n
+All notable changes to MuscDuck will be documented in this file.\n
 """
 body = """
 {% if version %}\

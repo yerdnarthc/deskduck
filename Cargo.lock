@@ -349,42 +349,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
-name = "deskduck-app"
-version = "2.0.0-beta.2"
-dependencies = [
- "crossbeam-channel",
- "deskduck-audio",
- "deskduck-core",
- "futures-executor",
- "iced",
- "png",
- "thiserror 2.0.21",
- "tray-icon",
- "windows",
- "winresource",
-]
-
-[[package]]
-name = "deskduck-audio"
-version = "2.0.0-beta.2"
-dependencies = [
- "crossbeam-channel",
- "deskduck-core",
- "thiserror 2.0.21",
- "windows",
- "windows-core",
-]
-
-[[package]]
-name = "deskduck-core"
-version = "2.0.0-beta.2"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "dispatch"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1265,6 +1229,42 @@ dependencies = [
  "png",
  "thiserror 2.0.21",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "muscduck-app"
+version = "2.0.0-beta.2"
+dependencies = [
+ "crossbeam-channel",
+ "futures-executor",
+ "iced",
+ "muscduck-audio",
+ "muscduck-core",
+ "png",
+ "thiserror 2.0.21",
+ "tray-icon",
+ "windows",
+ "winresource",
+]
+
+[[package]]
+name = "muscduck-audio"
+version = "2.0.0-beta.2"
+dependencies = [
+ "crossbeam-channel",
+ "muscduck-core",
+ "thiserror 2.0.21",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "muscduck-core"
+version = "2.0.0-beta.2"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

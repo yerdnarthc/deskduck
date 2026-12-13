@@ -1,4 +1,4 @@
-# Set up a DeskDuck checkout
+# Set up a MuscDuck checkout
 
 Start in PowerShell at the repository root on Windows x64. Install only the tools you plan to use. Keep credentials, absolute machine paths and MCP client settings outside the repository.
 
@@ -44,11 +44,11 @@ In Codex, `codex mcp list` shows registrations. Test the connections you enabled
 
 | Connection | Read-only check |
 | --- | --- |
-| Serena | Call `initial_instructions`, confirm DeskDuck and Rust, then read `mem:core` and find `DuckEngine` in `deskduck-core`. |
+| Serena | Call `initial_instructions`, confirm MuscDuck and Rust, then read `mem:core` and find `DuckEngine` in `muscduck-core`. |
 | Codegraph | Explore `DuckEngine` and compare its definition and callers with the checkout. |
 | Cargo MCP | Call `set_working_directory` with the absolute checkout root, then `cargo_fmt_check`. |
 | Crates.io MCP | Call `get_crate_info` for `serde`. |
-| GitHub MCP | Authenticate through the client and confirm the account can read `yerdnarthc/deskduck`. |
+| GitHub MCP | Authenticate through the client and confirm the account can read `yerdnarthc/muscduck`. |
 | Context7 | Authenticate through the client, resolve Serde and retrieve a derive example. |
 
 If a connection is unavailable, the [project instructions](../../AGENTS.md) and Markdown files under `.serena/memories/` remain readable from disk. For example, `mem:audio/core` maps to `.serena/memories/audio/core.md`.

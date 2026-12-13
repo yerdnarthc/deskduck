@@ -1,5 +1,5 @@
 param(
-    [string]$ExePath = 'target\release\DeskDuck.exe',
+    [string]$ExePath = 'target\release\MuscDuck.exe',
     [int]$Cycles = 100
 )
 
@@ -11,7 +11,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 
-public static class DeskDuckProf {
+public static class MuscDuckProf {
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -47,7 +47,7 @@ public static class DeskDuckProf {
             if (wpid == (uint)pid && IsWindowVisible(hWnd)) {
                 var sb = new StringBuilder(64);
                 GetWindowText(hWnd, sb, sb.Capacity);
-                if (sb.ToString() == "DeskDuck") {
+                if (sb.ToString() == "MuscDuck") {
                     found = hWnd;
                     return false;
                 }
@@ -132,12 +132,12 @@ function Sample-View($pidNum, $label, $samples = 5, $settleSec = 3) {
 }
 
 function Close-ToTray($pidNum) {
-    $hwnd = [DeskDuckProf]::FindVisibleMainWindow($pidNum)
+    $hwnd = [MuscDuckProf]::FindVisibleMainWindow($pidNum)
     if ($hwnd -eq [IntPtr]::Zero) { throw "No visible window to close" }
-    [DeskDuckProf]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    [MuscDuckProf]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($sw.ElapsedMilliseconds -lt 5000) {
-        if ([DeskDuckProf]::FindVisibleMainWindow($pidNum) -eq [IntPtr]::Zero) { return }
+        if ([MuscDuckProf]::FindVisibleMainWindow($pidNum) -eq [IntPtr]::Zero) { return }
         Start-Sleep -Milliseconds 10
     }
     throw "Window did not close to tray within 5s"
@@ -147,12 +147,12 @@ function Reopen-FromTray($pidNum, $exePath) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $p2 = Start-Process -FilePath $exePath -PassThru
     while ($sw.ElapsedMilliseconds -lt 5000) {
-        if ([DeskDuckProf]::FindVisibleMainWindow($pidNum) -ne [IntPtr]::Zero) { break }
+        if ([MuscDuckProf]::FindVisibleMainWindow($pidNum) -ne [IntPtr]::Zero) { break }
         Start-Sleep -Milliseconds 10
     }
     $ms = $sw.ElapsedMilliseconds
     $p2.WaitForExit(3000) | Out-Null
-    if ([DeskDuckProf]::FindVisibleMainWindow($pidNum) -eq [IntPtr]::Zero) { throw "Window did not reopen within 5s" }
+    if ([MuscDuckProf]::FindVisibleMainWindow($pidNum) -eq [IntPtr]::Zero) { throw "Window did not reopen within 5s" }
     return $ms
 }
 
@@ -160,7 +160,7 @@ $exe = (Resolve-Path $ExePath).Path
 $exeBytes = (Get-Item $exe).Length
 Write-Output ("EXE: {0:N0} bytes ({1:F2} MiB)" -f $exeBytes, ($exeBytes/1MB))
 
-$tmpAppData = Join-Path $env:TEMP ("deskduck_prof_" + [guid]::NewGuid().ToString("N"))
+$tmpAppData = Join-Path $env:TEMP ("muscduck_prof_" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmpAppData | Out-Null
 $oldAppData = $env:APPDATA
 $env:APPDATA = $tmpAppData
@@ -169,30 +169,30 @@ try {
     $swLaunch = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process -FilePath $exe -PassThru
     while ($swLaunch.ElapsedMilliseconds -lt 5000) {
-        if ([DeskDuckProf]::FindVisibleMainWindow($p.Id) -ne [IntPtr]::Zero) { break }
+        if ([MuscDuckProf]::FindVisibleMainWindow($p.Id) -ne [IntPtr]::Zero) { break }
         Start-Sleep -Milliseconds 10
     }
     $launchMs = $swLaunch.ElapsedMilliseconds
     Write-Output ("COLD_LAUNCH: {0} ms (PID={1})" -f $launchMs, $p.Id)
 
     Sample-View $p.Id "Controls" 5 3
-    Write-Output ([DeskDuckProf]::DumpTopPrivateCommit($p.Id, 8))
+    Write-Output ([MuscDuckProf]::DumpTopPrivateCommit($p.Id, 8))
 
-    $hwnd = [DeskDuckProf]::FindVisibleMainWindow($p.Id)
-    [DeskDuckProf]::SendCtrlTab($hwnd)
+    $hwnd = [MuscDuckProf]::FindVisibleMainWindow($p.Id)
+    [MuscDuckProf]::SendCtrlTab($hwnd)
     Sample-View $p.Id "Sessions-5s" 5 3
     Sample-View $p.Id "Sessions-15s" 15 0
 
-    $hwnd = [DeskDuckProf]::FindVisibleMainWindow($p.Id)
-    [DeskDuckProf]::SendCtrlTab($hwnd); Start-Sleep -Milliseconds 100
-    [DeskDuckProf]::SendCtrlTab($hwnd); Start-Sleep -Milliseconds 100
-    [DeskDuckProf]::SendCtrlTab($hwnd); Start-Sleep -Milliseconds 200
+    $hwnd = [MuscDuckProf]::FindVisibleMainWindow($p.Id)
+    [MuscDuckProf]::SendCtrlTab($hwnd); Start-Sleep -Milliseconds 100
+    [MuscDuckProf]::SendCtrlTab($hwnd); Start-Sleep -Milliseconds 100
+    [MuscDuckProf]::SendCtrlTab($hwnd); Start-Sleep -Milliseconds 200
     Close-ToTray $p.Id
 
     Sample-View $p.Id "Tray" 5 3
-    Write-Output ([DeskDuckProf]::DumpTopPrivateCommit($p.Id, 8))
+    Write-Output ([MuscDuckProf]::DumpTopPrivateCommit($p.Id, 8))
 
-    $hProc = [DeskDuckProf]::OpenProcess(0x0400, $false, $p.Id)
+    $hProc = [MuscDuckProf]::OpenProcess(0x0400, $false, $p.Id)
     $reopenTimes = @()
     $pfDeltas = @()
     for ($i = 1; $i -le 5; $i++) {
@@ -202,10 +202,10 @@ try {
         $pfAfter = (Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess = $($p.Id)").PageFaultsPersec
         $reopenTimes += $ms
         $pfDeltas += ($pfAfter - $pfBefore)
-        $gdiOpen = [DeskDuckProf]::GetGuiResources($hProc, 0)
+        $gdiOpen = [MuscDuckProf]::GetGuiResources($hProc, 0)
         Close-ToTray $p.Id
         Start-Sleep -Milliseconds 150
-        $gdiTray = [DeskDuckProf]::GetGuiResources($hProc, 0)
+        $gdiTray = [MuscDuckProf]::GetGuiResources($hProc, 0)
         if ($i -eq 5) {
             Write-Output ("REOPENS_5: times=[{0}] ms, median={1} ms, pageFaultDeltas=[{2}], GDI open/tray={3}/{4}" -f ($reopenTimes -join ', '), (Get-Median $reopenTimes), ($pfDeltas -join ', '), $gdiOpen, $gdiTray)
         }
@@ -221,13 +221,13 @@ try {
             if ($c -in $checkpoints) {
                 Start-Sleep -Milliseconds 100
                 $perfOpen = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess = $($p.Id)"
-                $gdiO = [DeskDuckProf]::GetGuiResources($hProc, 0)
-                $usrO = [DeskDuckProf]::GetGuiResources($hProc, 1)
+                $gdiO = [MuscDuckProf]::GetGuiResources($hProc, 0)
+                $usrO = [MuscDuckProf]::GetGuiResources($hProc, 1)
                 $p.Refresh()
                 Close-ToTray $p.Id
                 Start-Sleep -Milliseconds 150
                 $perfTray = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess = $($p.Id)"
-                $gdiT = [DeskDuckProf]::GetGuiResources($hProc, 0)
+                $gdiT = [MuscDuckProf]::GetGuiResources($hProc, 0)
                 Write-Output ("CYCLE {0,3}: open WS={1:N0} Commit={2:N0} GDI={3} USER={4} Thr={5} | tray WS={6:N0} Commit={7:N0} GDI={8}" -f $c, $perfOpen.WorkingSetPrivate, $perfOpen.PrivateBytes, $gdiO, $usrO, $p.Threads.Count, $perfTray.WorkingSetPrivate, $perfTray.PrivateBytes, $gdiT)
             } else {
                 Close-ToTray $p.Id
@@ -235,7 +235,7 @@ try {
         }
         Write-Output ("CYCLE_REOPEN_MEDIAN: {0} ms (min={1}, max={2})" -f (Get-Median $cycTimes), ($cycTimes | Measure-Object -Minimum).Minimum, ($cycTimes | Measure-Object -Maximum).Maximum)
     }
-    [DeskDuckProf]::CloseHandle($hProc) | Out-Null
+    [MuscDuckProf]::CloseHandle($hProc) | Out-Null
 } finally {
     if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force }
     $env:APPDATA = $oldAppData
