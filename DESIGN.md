@@ -345,7 +345,7 @@ Dimensions are logical pixels. The [window](crates/deskduck-app/src/app.rs) open
 - `SP_3` (12 px) separates major Controls groups and sets vertical content padding.
 - `SP_4` (16 px) sets horizontal content margins and the gap between Help sections.
 
-[Controls](docs/screenshots/controls.png) pairs trigger choices across two equal columns. An odd final choice keeps its half width. The three timing controls share one row. At the minimum size, scroll the page to reveal the focused field or dial. Keep the app picker in the same scroll area.
+[Controls](docs/screenshots/controls.png) pairs trigger choices across two equal columns. Checked triggers come first. Sort each group by its visible name. Show No session in `TEXT_MUTED` below a checked app only when its session is missing. Center paired choices vertically. Prefer unique display names and keep them on one line. A tooltip reveals the full name and process identifier. An odd final choice keeps its half width. The three timing controls share one row. At the minimum size, scroll the page to reveal the focused field or dial. Keep the app picker in the same scroll area.
 
 [Sessions](docs/screenshots/sessions.png) gives the app name the flexible column. Header and rows share the same insets and fixed columns for icon, PID, state, level and role. [Log](docs/screenshots/log.png) keeps Auto-scroll and Clear above its scrolling entries. [Help](docs/screenshots/help.png) limits the reading column to 640 px.
 
@@ -367,7 +367,7 @@ Test Duck is available only for an applied music app with a confirmed session vo
 
 ### State and app selection
 
-The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with READY, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Auto ducking on or Auto ducking off label share a fixed 192 px width. A 1.5 px `ACCENT` focus outline surrounds both. READY with Waiting for a trigger means automation is on and the music is at normal volume. The track changes from `ACCENT` to `SURFACE_RAISED` when off. The device name wraps beneath DeskDuck on the left.
+The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with READY, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Auto ducking on or Auto ducking off label share a fixed 192 px width. A 1.5 px `ACCENT` focus outline surrounds both. READY with Waiting for a trigger means automation is on and the music is at normal volume. The track changes from `ACCENT` to `SURFACE_RAISED` when off. Keep the output on one line beneath DeskDuck. When the full name is too wide, show the device type, then shorten it with an ellipsis if necessary. Hover reveals the full output name.
 
 The target field has a 1 px outline that changes from `BORDER_COLOR` to `TEXT_MUTED` on hover and `ACCENT` on focus. Enter applies the name. Escape closes the picker. Each trigger choice includes its 16 px checkbox, optional icon, label and clickable padding. The two detection modes use radio buttons. Audio level pairs the threshold with its release condition. At -48 dB, show Releases below -51 dB. When the cutoff is at or below the meter floor, show Releases when inactive.
 

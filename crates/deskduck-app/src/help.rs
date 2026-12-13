@@ -13,9 +13,9 @@ const HELP_SECTIONS: &[(&str, &[&str])] = &[
         "Quick setup",
         &[
             "1. Under Music app, choose Pick app or type a process name and press Enter.",
-            "2. Select the trigger apps that should lower your music.",
+            "2. Select the apps that should lower your music. Checked apps appear first. No session means Windows has no audio session for that app.",
             "3. Use the Auto ducking switch at the top of any tab to turn ducking on. Choose Test Duck on Controls to preview the volume change.",
-            "Use Ctrl+Tab or Ctrl+Shift+Tab to switch tabs. Press Tab or Shift+Tab to focus Auto ducking, then Space to switch it on or off. On Controls, Tab also reaches the music app and timing knobs. Use the arrow keys to adjust a focused knob.",
+            "Hover over the output or a trigger to see its full name. Use Ctrl+Tab or Ctrl+Shift+Tab to switch tabs. Press Tab or Shift+Tab to focus Auto ducking, then Space to switch it on or off. On Controls, Tab also reaches the music app and timing knobs. Use the arrow keys to adjust a focused knob.",
         ],
     ),
     (

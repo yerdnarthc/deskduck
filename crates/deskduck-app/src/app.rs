@@ -20,6 +20,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::{ProcessStatus::K32EmptyWorkingSet, Threading::GetCurrentProcess};
 
 use crate::app_icons::AppIconCache;
+use crate::compact_name::{Name, details};
 use crate::controls::{
     ControlsViewState, DiscoveredApp, commit_target_input, discover_apps, percent_to_duck_factor,
     reveal_focus, snap_threshold_db, view_controls,
@@ -32,9 +33,7 @@ use crate::log_view::{
 use crate::rotary_knob::Timing;
 use crate::sessions::{SessionsViewState, apply_meter_updates, view_sessions};
 use crate::shutdown::ShutdownCoordinator;
-use crate::theme::{
-    self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TEXT_XS, TabHighlight,
-};
+use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TabHighlight};
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 
 const DEFAULT_WINDOW_WIDTH: f32 = 520.0;
@@ -358,20 +357,15 @@ impl DeskDuckApp {
 
     fn view_header(&self) -> Element<'_, Message> {
         let logo = image(self.logo_handle.clone()).width(32.0).height(32.0);
-        let device_subtitle = if self.device_name.trim().is_empty() {
-            "Detecting output..."
+        let device = self.device_name.trim();
+        let output = if device.is_empty() {
+            Name::Output("Detecting output...".to_owned()).view()
         } else {
-            self.device_name.as_str()
+            details(Name::Output(device.to_owned()).view(), device.to_owned())
         };
 
-        let identity = column![
-            text("DeskDuck").font(FONT_UI_BOLD).size(TEXT_BASE),
-            text(device_subtitle)
-                .wrapping(text::Wrapping::WordOrGlyph)
-                .size(TEXT_XS)
-                .style(theme::muted_text)
-        ]
-        .width(Length::Fill);
+        let identity = column![text("DeskDuck").font(FONT_UI_BOLD).size(TEXT_BASE), output]
+            .width(Length::Fill);
         let power = toggler(self.settings.enabled)
             .label(if self.settings.enabled {
                 "Auto ducking on"

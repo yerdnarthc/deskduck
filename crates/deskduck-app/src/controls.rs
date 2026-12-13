@@ -18,6 +18,7 @@ use iced::{Alignment, Element, Length, mouse};
 
 use crate::app::Message;
 use crate::app_icons::AppIconCache;
+use crate::compact_name::{Name, details};
 use crate::rotary_knob::{Timing, knob};
 use crate::theme::{
     self, FONT_MONO_BOLD, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, StatusDotTone, TEXT_BASE, TEXT_SM,
@@ -78,6 +79,7 @@ pub(crate) struct TriggerRow {
     pub(crate) label: String,
     pub(crate) exe_path: Option<PathBuf>,
     pub(crate) selected: bool,
+    pub(crate) missing: bool,
 }
 
 /// Deduplicates `sessions` into sorted [`DiscoveredApp`] entries, excluding system sounds.
@@ -167,18 +169,22 @@ pub(crate) fn build_trigger_rows(
         }
     }
 
-    names.sort_by(|a, b| {
-        a.as_str()
-            .to_ascii_lowercase()
-            .cmp(&b.as_str().to_ascii_lowercase())
-    });
-
-    names
+    let mut rows: Vec<_> = names
         .into_iter()
         .map(|process_name| {
             let source = discovered_map.get(&process_name).copied();
-            let label =
-                source.map_or_else(|| process_name.as_str().to_owned(), DiscoveredApp::label);
+            let process = process_name.as_str();
+            let display = source.map_or("", |app| app.display_name.trim());
+            let label = if process.eq_ignore_ascii_case("msedgewebview2")
+                && (display.is_empty() || display.eq_ignore_ascii_case(process))
+            {
+                "WebView2"
+            } else if display.is_empty() {
+                process
+            } else {
+                display
+            }
+            .to_owned();
             let exe_path = source.and_then(|app| app.exe_path.clone());
             let selected = configured.contains(&process_name);
             TriggerRow {
@@ -186,9 +192,23 @@ pub(crate) fn build_trigger_rows(
                 label,
                 exe_path,
                 selected,
+                missing: source.is_none(),
             }
         })
-        .collect()
+        .collect();
+
+    // Fall back to process identifiers when two Windows sessions share a friendly name.
+    let mut counts = HashMap::new();
+    for row in &rows {
+        *counts.entry(row.label.to_lowercase()).or_insert(0) += 1;
+    }
+    for row in &mut rows {
+        if counts[&row.label.to_lowercase()] > 1 {
+            row.process_name.as_str().clone_into(&mut row.label);
+        }
+    }
+    rows.sort_by_cached_key(|row| (!row.selected, row.label.to_lowercase()));
+    rows
 }
 
 /// Normalizes a user-typed target process name, falling back to `"Spotify"` if blank.
@@ -480,31 +500,36 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
             {
                 label_row = label_row.push(image(handle).width(16.0).height(16.0));
             }
-            label_row = label_row.push(
-                text(item.label)
-                    .wrapping(text::Wrapping::WordOrGlyph)
-                    .size(TEXT_SM)
-                    .width(Length::Fill),
-            );
+            let identifier = if item.label.eq_ignore_ascii_case(proc_name.as_str()) {
+                proc_name.as_str().to_owned()
+            } else {
+                format!("{} ({})", item.label, proc_name.as_str())
+            };
+            let mut caption = column![Name::Trigger(item.label).view()];
+            if item.missing {
+                caption = caption.push(text("No session").size(TEXT_XS).style(theme::muted_text));
+            }
+            label_row = label_row.push(caption.width(Length::Fill));
 
             let item_row = row![check, label_row.width(Length::Fill)]
                 .spacing(SP_2)
                 .align_y(Alignment::Center);
 
-            mouse_area(
+            let choice = mouse_area(
                 container(item_row)
                     .width(Length::Fill)
                     .padding([SP_1, SP_2]),
             )
             .on_press(Message::ToggleTrigger(proc_name))
-            .interaction(mouse::Interaction::Pointer)
+            .interaction(mouse::Interaction::Pointer);
+            details(choice, identifier)
         });
         while let Some(left) = choices.next() {
             let right: Element<'_, Message> = match choices.next() {
-                Some(item) => item.into(),
+                Some(item) => item,
                 None => Space::new().width(Length::Fill).into(),
             };
-            list = list.push(row![left, right].spacing(SP_2));
+            list = list.push(row![left, right].spacing(SP_2).align_y(Alignment::Center));
         }
         list.into()
     };
@@ -771,11 +796,35 @@ mod tests {
 
         let rows = build_trigger_rows(&settings, &discovered);
         assert_eq!(rows.len(), 2, "target app must be excluded");
-        assert_eq!(rows[0].process_name.as_str(), "chrome");
-        assert_eq!(rows[0].label, "Google Chrome (chrome)");
-        assert!(!rows[0].selected, "chrome is not configured as a trigger");
-        assert_eq!(rows[1].process_name.as_str(), "FL64");
-        assert!(rows[1].selected, "FL64 is configured as a trigger");
+        assert_eq!(rows[0].process_name.as_str(), "FL64");
+        assert!(rows[0].selected && rows[0].missing);
+        assert_eq!(rows[1].process_name.as_str(), "chrome");
+        assert_eq!(rows[1].label, "Google Chrome");
+        assert!(!rows[1].selected && !rows[1].missing);
+    }
+
+    #[test]
+    fn trigger_names_distinguish_idle_sessions_and_duplicate_display_names() {
+        let app = |process: &str, display: &str| DiscoveredApp {
+            process_name: ProcessName::new(process).expect("valid"),
+            display_name: display.to_owned(),
+            exe_path: None,
+            has_active_session: false,
+        };
+        let apps = [
+            app("msedgewebview2", "msedgewebview2"),
+            app("alpha", "Browser"),
+            app("beta", "Browser"),
+        ];
+        let settings = AppSettings {
+            trigger_processes: vec![apps[0].process_name.clone()],
+            ..AppSettings::default()
+        };
+        let rows = build_trigger_rows(&settings, &apps);
+        assert!(rows[0].selected && !rows[0].missing);
+        assert_eq!(rows[0].label, "WebView2");
+        assert_eq!(rows[1].label, "alpha");
+        assert_eq!(rows[2].label, "beta");
     }
 
     #[test]

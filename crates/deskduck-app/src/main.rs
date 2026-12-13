@@ -2,6 +2,7 @@
 
 mod app;
 mod app_icons;
+mod compact_name;
 mod controls;
 mod dark_mode;
 mod focus_canvas;
