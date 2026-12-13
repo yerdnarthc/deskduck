@@ -1,0 +1,193 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version override for dry run (e.g. 2.0.0-beta); defaults to Cargo.toml workspace version'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test --workspace
+
+  release:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Resolve release metadata
+        id: meta
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tag = $env:GITHUB_REF_NAME
+            $version = $tag.TrimStart('v')
+            $isTag = 'true'
+          } else {
+            if (-not [string]::IsNullOrWhiteSpace($env:INPUT_VERSION)) {
+              $version = $env:INPUT_VERSION.Trim().TrimStart('v')
+            } else {
+              $meta = cargo metadata --format-version 1 --no-deps | ConvertFrom-Json
+              $version = ($meta.packages | Where-Object { $_.name -eq 'deskduck-app' } | Select-Object -First 1).version
+            }
+            $tag = "v$version"
+            $isTag = 'false'
+          }
+
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$') {
+            throw "Invalid release version '$version' (expected semver like 2.0.0 or 2.0.0-beta)"
+          }
+
+          $prerelease = if ($version -match '-') { 'true' } else { 'false' }
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prerelease=$prerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "is_tag=$isTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+          Write-Host "Resolved tag=$tag version=$version prerelease=$prerelease is_tag=$isTag"
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package portable binary
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          $portablePath = "dist\DeskDuck-$($env:RELEASE_VERSION)-portable.exe"
+          Copy-Item -LiteralPath 'target\release\DeskDuck.exe' -Destination $portablePath -Force
+
+      - name: Compile Inno Setup installer
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidates = @(
+            (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe',
+            'C:\ProgramData\Chocolatey\bin\ISCC.exe'
+          ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
+
+          $iscc = $candidates | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to install Inno Setup via Chocolatey"
+            }
+            $iscc = @(
+              'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+              'C:\Program Files\Inno Setup 6\ISCC.exe',
+              'C:\ProgramData\Chocolatey\bin\ISCC.exe'
+            ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            throw "ISCC.exe not found after installation"
+          }
+
+          $exeSource = (Resolve-Path 'target\release\DeskDuck.exe').Path
+          $outputDir = (Resolve-Path 'dist').Path
+          & $iscc "/DMyAppVersion=$($env:RELEASE_VERSION)" "/DMyAppExeSource=$exeSource" "/DMyOutputDir=$outputDir" installer\deskduck.iss
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC.exe failed with exit code $LASTEXITCODE"
+          }
+
+          $setupPath = Join-Path $outputDir "DeskDuck-$($env:RELEASE_VERSION)-Setup.exe"
+          if (-not (Test-Path -LiteralPath $setupPath)) {
+            throw "Expected installer output not found: $setupPath"
+          }
+
+      - name: Generate update-manifest.json
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\scripts\generate-update-manifest.ps1 `
+            -Version $env:RELEASE_VERSION `
+            -Tag $env:RELEASE_TAG `
+            -Repository $env:GITHUB_REPO `
+            -InstallerPath "dist\DeskDuck-$($env:RELEASE_VERSION)-Setup.exe" `
+            -PortablePath "dist\DeskDuck-$($env:RELEASE_VERSION)-portable.exe" `
+            -OutputPath "dist\update-manifest.json"
+          Get-Content -LiteralPath "dist\update-manifest.json"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: deskduck-${{ steps.meta.outputs.version }}
+          path: |
+            dist/DeskDuck-${{ steps.meta.outputs.version }}-Setup.exe
+            dist/DeskDuck-${{ steps.meta.outputs.version }}-portable.exe
+            dist/update-manifest.json
+          if-no-files-found: error
+
+      - name: Install git-cliff
+        if: steps.meta.outputs.is_tag == 'true'
+        uses: taiki-e/install-action@git-cliff
+
+      - name: Generate release notes
+        if: steps.meta.outputs.is_tag == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git-cliff --config cliff.toml --latest --strip header --output dist\release-notes.md
+          if ($LASTEXITCODE -ne 0) {
+            throw "git-cliff failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.is_tag == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: DeskDuck ${{ steps.meta.outputs.tag }}
+          body_path: dist/release-notes.md
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          files: |
+            dist/DeskDuck-${{ steps.meta.outputs.version }}-Setup.exe
+            dist/DeskDuck-${{ steps.meta.outputs.version }}-portable.exe
+            dist/update-manifest.json
