@@ -127,13 +127,13 @@ procedure DeinitializeSetup;
 var
   ResultCode: Integer;
 begin
-  // Fallback if Windows Restart Manager did not relaunch the hidden tray app
-  // (for example, within Windows' 60-second restart cooldown window).
-  if InstallCompleted and WasRunningBeforeInstall and
+  // Fallback for silent upgrades if Windows Restart Manager did not relaunch
+  // the hidden tray app (e.g. within Windows' 60-second restart cooldown).
+  if WizardSilent and InstallCompleted and WasRunningBeforeInstall and
      (not HasCommandLineSwitch('/NORESTARTAPPLICATIONS')) and
      (not CheckForMutexes(SINGLE_INSTANCE_MUTEX)) then
   begin
-    ShellExec('', ExpandConstant('{app}\DeskDuck.exe'), '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+    ExecAsOriginalUser(ExpandConstant('{app}\DeskDuck.exe'), '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
   end;
 end;
 
