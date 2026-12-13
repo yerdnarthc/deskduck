@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-staged=$(git diff --cached --name-only --diff-filter=ACM -- '*.rs')
-[ -z "$staged" ] && exit 0
+mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACM -- '*.rs')
+[ "${#staged[@]}" -eq 0 ] && exit 0
 
-if ! rustfmt --edition 2024 --check $staged; then
+if ! rustfmt --edition 2024 --check "${staged[@]}"; then
   echo "pre-commit: run 'cargo fmt --all' and re-stage." >&2
   exit 1
 fi
