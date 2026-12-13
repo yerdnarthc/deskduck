@@ -343,7 +343,7 @@ Jost Medium (500) is the default UI face. Jost Bold (700) marks hierarchy. Iosev
 | `TEXT_SM` (14 px) | Body copy, app names and controls. Bold for tabs and Test Duck. | Bold duck percentage and threshold |
 | `TEXT_XS` (13 px) | Output device, hints, dial captions and table labels | PIDs, levels and log lines. Bold for dial values. |
 
-Keep numbers and units together. The log sets a relative line height of 1.3. Long process names can break within a word to protect adjacent columns.
+Keep numbers and units together. The log sets a relative line height of 1.3. In expanded session details, long process names can break within a word to protect adjacent columns.
 
 ## Layout
 
@@ -356,7 +356,7 @@ Dimensions are logical pixels. The [window](crates/deskduck-app/src/app.rs) open
 
 [Controls](docs/screenshots/controls.png) pairs trigger choices across two equal columns. Checked triggers come first. Sort each group by its visible name. Show No session in `TEXT_MUTED` below a checked app only when its session is missing. Center paired choices vertically. Prefer unique display names and keep them on one line. A tooltip reveals the full name and process identifier. An odd final choice keeps its half width. The three timing controls share one row. At the minimum size, scroll the page to reveal the focused field or dial. Keep the app picker in the same scroll area.
 
-[Sessions](docs/screenshots/sessions.png) gives the app name the flexible column. Header and rows share the same insets and fixed columns for icon, PID, state, level and role. Above the table, use two equal columns with a 16 px gap and no surrounding borders. Pair the bold music app name with its measured percentage in `ACCENT`. Put the playback status 4 px below. Pair Audio level with the threshold, then show the release condition beneath it. For Session activity, explain that silent sessions count. Use `TEXT_BASE` for both headings and `TEXT_XS` in `TEXT_MUTED` for both supporting lines. Keep the percentage visible when shortening long app names. Show missing trigger names on one line with Edit triggers. Inactive sessions still count as present. [Log](docs/screenshots/log.png) keeps Auto-scroll and Clear above its scrolling entries. [Help](docs/screenshots/help.png) limits the reading column to 640 px.
+[Sessions](docs/screenshots/sessions.png) gives the app name the flexible column. List music sessions first, configured triggers next and other apps last. Within each group, sort by app name and PID. Keep one row per session. Header and rows share insets and fixed widths for icon, state, level and role. Show PID at 460 px and wider. Shorten long names to one line. Hover over a name for full details or press Ctrl+I to show names and PIDs inline. Esc collapses details. Above the table, use two equal columns with a 16 px gap and no surrounding borders. Pair the bold music app name with its measured percentage in `ACCENT`. Put the playback status 4 px below. Pair Audio level with the threshold, then show the release condition beneath it. For Session activity, explain that silent sessions count. Use `TEXT_BASE` for both headings and `TEXT_XS` in `TEXT_MUTED` for both supporting lines. Keep the percentage visible when shortening long app names. Show missing trigger names on one line with Edit triggers. Inactive sessions still count as present. [Log](docs/screenshots/log.png) keeps Auto-scroll and Clear above its scrolling entries. [Help](docs/screenshots/help.png) limits the reading column to 640 px.
 
 ## Elevation & Depth
 
@@ -396,7 +396,7 @@ Ctrl+Tab and Ctrl+Shift+Tab cycle through views. Tab and Shift+Tab reach Auto du
 
 - **Do** keep the current volume and the Duck to percentage separately labeled.
 - **Do** preserve the 16 px content margins across tabs.
-- **Do** check that long names wrap clear of PID and that focused timing values remain visible at 380 × 560.
+- **Do** check that long session names stay clear of State and that focused timing values remain visible at 380 × 560.
 
 ### Don't:
 

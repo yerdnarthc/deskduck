@@ -51,7 +51,7 @@ const HELP_SECTIONS: &[(&str, &[&str])] = &[
     (
         "Sessions, Log, and terms",
         &[
-            "Sessions: lists live Windows audio sessions with app icons, PID, state, live dB level (-60 dB floor), and role (TARGET or TRIGGER). Amber highlights the TRIGGER that caused the drop. The music app changes from TARGET to green DUCKED while its measured volume is reduced. Apps under No trigger session have no audio session on this output. Choose Edit triggers to review the list in Controls. Opening Sessions enables 10 Hz meter polling; leaving the tab or closing to tray turns it off in Activity mode.",
+            "Sessions lists the music app first, then triggers, then other apps. Each row is a Windows audio session. Hover over a name or press Ctrl+I to see full names and process IDs. Press Esc to collapse details. The Level column stops at -60 dB. Amber highlights the TRIGGER that caused the drop. The music app changes from TARGET to green DUCKED while its measured volume is reduced. Apps under No trigger session have no audio session on this output. Choose Edit triggers to review the list in Controls. Opening Sessions enables 10 Hz meter polling; leaving the tab or closing to tray turns it off in Activity mode.",
             "Log: keeps the last 300 timestamped events, with Auto-scroll and Clear controls.",
             "dB (decibel): loudness scale where 0 dB is full scale and -60 dB is silence. Higher thresholds like -12 dB need louder audio; lower thresholds like -48 dB react to quieter audio.",
         ],

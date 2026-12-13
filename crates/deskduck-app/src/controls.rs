@@ -141,6 +141,19 @@ fn discover_apps_from_iter<'a>(
     apps
 }
 
+pub(crate) fn app_label<'a>(process: &'a str, display: &'a str) -> &'a str {
+    let display = display.trim();
+    if process.eq_ignore_ascii_case("msedgewebview2")
+        && (display.is_empty() || display.eq_ignore_ascii_case(process))
+    {
+        "WebView2"
+    } else if display.is_empty() {
+        process
+    } else {
+        display
+    }
+}
+
 /// Builds the sorted trigger checklist: configured triggers ∪ discovered apps,
 /// excluding `settings.target_process_name`.
 pub(crate) fn build_trigger_rows(
@@ -175,16 +188,7 @@ pub(crate) fn build_trigger_rows(
             let source = discovered_map.get(&process_name).copied();
             let process = process_name.as_str();
             let display = source.map_or("", |app| app.display_name.trim());
-            let label = if process.eq_ignore_ascii_case("msedgewebview2")
-                && (display.is_empty() || display.eq_ignore_ascii_case(process))
-            {
-                "WebView2"
-            } else if display.is_empty() {
-                process
-            } else {
-                display
-            }
-            .to_owned();
+            let label = app_label(process, display).to_owned();
             let exe_path = source.and_then(|app| app.exe_path.clone());
             let selected = configured.contains(&process_name);
             TriggerRow {

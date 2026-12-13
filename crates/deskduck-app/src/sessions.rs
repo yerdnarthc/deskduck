@@ -27,7 +27,7 @@ const LEVEL_COL_WIDTH: f32 = 56.0;
 const ROLE_COL_WIDTH: f32 = 62.0;
 
 /// Role badge for a session row (`TARGET` takes precedence over `TRIGGER`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum SessionRole {
     Target,
     Trigger,
@@ -58,6 +58,7 @@ pub(crate) const fn role_display_label(
 /// View-model row for one live Windows audio session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SessionRow<'a> {
+    pub(crate) label: &'a str,
     pub(crate) process_name: &'a str,
     pub(crate) pid: u32,
     pub(crate) state: SessionState,
@@ -67,8 +68,27 @@ pub(crate) struct SessionRow<'a> {
     pub(crate) is_causing_duck: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SessionLayout {
+    Standard,
+    Compact,
+    Details,
+}
+
+impl SessionLayout {
+    pub(crate) fn for_width(width: f32) -> Self {
+        if width < 460.0 {
+            // At 460 px the fixed columns leave about 150 px for the app.
+            Self::Compact
+        } else {
+            Self::Standard
+        }
+    }
+}
+
 /// Read-only state borrowed by [`view_sessions`].
 pub(crate) struct SessionsViewState<'a> {
+    pub(crate) layout: SessionLayout,
     pub(crate) sessions: &'a [AudioSessionSnapshot],
     pub(crate) settings: &'a AppSettings,
     pub(crate) target_volume: TargetVolume,
@@ -124,6 +144,7 @@ pub(crate) fn build_session_rows<'a>(
     build_session_rows_from_iter(
         sessions.iter().map(|s| SessionRowInput {
             process_name: &s.process_name,
+            display_name: &s.display_name,
             pid: s.pid,
             state: s.state,
             peak_db: s.peak_db,
@@ -137,6 +158,7 @@ pub(crate) fn build_session_rows<'a>(
 
 struct SessionRowInput<'a> {
     process_name: &'a ProcessName,
+    display_name: &'a str,
     pid: u32,
     state: SessionState,
     peak_db: f64,
@@ -151,7 +173,7 @@ fn build_session_rows_from_iter<'a>(
 ) -> Vec<SessionRow<'a>> {
     let configured_triggers: HashSet<&ProcessName> = settings.trigger_processes.iter().collect();
 
-    sessions
+    let mut rows: Vec<_> = sessions
         .into_iter()
         .filter(|s| s.state != SessionState::Expired)
         .map(|s| {
@@ -170,6 +192,7 @@ fn build_session_rows_from_iter<'a>(
                 && active_triggers.contains(s.process_name);
 
             SessionRow {
+                label: crate::controls::app_label(s.process_name.as_str(), s.display_name),
                 process_name: s.process_name.as_str(),
                 pid: s.pid,
                 state: s.state,
@@ -179,7 +202,10 @@ fn build_session_rows_from_iter<'a>(
                 is_causing_duck,
             }
         })
-        .collect()
+        .collect();
+    // Keep the worker's session ID order for ties, independent of live readings.
+    rows.sort_by_cached_key(|row| (row.role, row.label.to_lowercase(), row.pid));
+    rows
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -388,37 +414,27 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
     let rows = build_session_rows(state.sessions, state.settings, state.active_triggers);
     let caption = view_feedback(state.settings, feedback, &missing);
 
+    let title = |label: &'static str, width: Length| {
+        text(label)
+            .font(FONT_UI_BOLD)
+            .size(TEXT_XS)
+            .style(theme::muted_text)
+            .width(width)
+    };
+    let mut header = row![
+        Space::new().width(ICON_COL_WIDTH),
+        title("App", Length::Fill)
+    ];
+    if state.layout == SessionLayout::Standard {
+        header = header.push(title("PID", PID_COL_WIDTH.into()));
+    }
     let header = container(
-        row![
-            Space::new().width(ICON_COL_WIDTH),
-            text("App")
-                .font(FONT_UI_BOLD)
-                .size(TEXT_XS)
-                .style(theme::muted_text)
-                .width(Length::Fill),
-            text("PID")
-                .font(FONT_UI_BOLD)
-                .size(TEXT_XS)
-                .style(theme::muted_text)
-                .width(PID_COL_WIDTH),
-            text("State")
-                .font(FONT_UI_BOLD)
-                .size(TEXT_XS)
-                .style(theme::muted_text)
-                .width(STATE_COL_WIDTH),
-            text("Level")
-                .font(FONT_UI_BOLD)
-                .size(TEXT_XS)
-                .style(theme::muted_text)
-                .width(LEVEL_COL_WIDTH),
-            text("Role")
-                .font(FONT_UI_BOLD)
-                .size(TEXT_XS)
-                .style(theme::muted_text)
-                .width(ROLE_COL_WIDTH),
-        ]
-        .spacing(SP_1)
-        .align_y(Alignment::Center),
+        header
+            .push(title("State", STATE_COL_WIDTH.into()))
+            .push(title("Level", LEVEL_COL_WIDTH.into()))
+            .push(title("Role", ROLE_COL_WIDTH.into()))
+            .spacing(SP_1)
+            .align_y(Alignment::Center),
     )
     .width(Length::Fill)
     .padding([SP_1, SP_2]);
@@ -435,7 +451,12 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
     } else {
         let mut list = column![].spacing(SP_1).width(Length::Fill);
         for item in rows {
-            list = list.push(view_session_row(item, state.icon_cache, reduction));
+            list = list.push(view_session_row(
+                item,
+                state.layout,
+                state.icon_cache,
+                reduction,
+            ));
         }
         list.into()
     };
@@ -466,6 +487,7 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
 
 fn view_session_row<'a>(
     item: SessionRow<'a>,
+    layout: SessionLayout,
     icon_cache: &AppIconCache,
     reduction: Reduction,
 ) -> Element<'a, Message> {
@@ -526,25 +548,46 @@ fn view_session_row<'a>(
         SessionRole::None => role_widget,
     };
 
-    container(
-        row![
-            icon_cell,
-            text(item.process_name)
-                .wrapping(text::Wrapping::WordOrGlyph)
+    let process = if item.label == item.process_name {
+        format!("PID {}", item.pid)
+    } else {
+        format!("{}\nPID {}", item.process_name, item.pid)
+    };
+    let app: Element<'a, Message> = if layout == SessionLayout::Details {
+        column![
+            text(item.label)
                 .size(TEXT_SM)
-                .width(Length::Fill),
+                .wrapping(text::Wrapping::WordOrGlyph),
+            text(process)
+                .size(TEXT_XS)
+                .color(secondary)
+                .wrapping(text::Wrapping::WordOrGlyph),
+        ]
+        .width(Length::Fill)
+        .into()
+    } else {
+        details(
+            Name::App(item.label.to_owned()).view(),
+            format!("{}\n{process}", item.label),
+        )
+    };
+    let mut line = row![icon_cell, app];
+    if layout == SessionLayout::Standard {
+        line = line.push(
             text(item.pid.to_string())
                 .font(FONT_MONO)
                 .size(TEXT_XS)
                 .wrapping(text::Wrapping::None)
                 .color(secondary)
                 .width(PID_COL_WIDTH),
-            state_text,
-            level_widget,
-            role_widget,
-        ]
-        .spacing(SP_1)
-        .align_y(Alignment::Center),
+        );
+    }
+    container(
+        line.push(state_text)
+            .push(level_widget)
+            .push(role_widget)
+            .spacing(SP_1)
+            .align_y(Alignment::Center),
     )
     .width(Length::Fill)
     .padding([SP_1, SP_2])
@@ -584,6 +627,7 @@ mod tests {
         };
         let triggers = HashSet::from([proc_name("Call")]);
         let mut state = SessionsViewState {
+            layout: super::SessionLayout::Standard,
             sessions: &[],
             settings: &settings,
             target_volume: TargetVolume::Checking,
@@ -724,6 +768,52 @@ mod tests {
     }
 
     #[test]
+    fn narrow_sessions_reclaim_the_pid_column() {
+        use super::SessionLayout;
+        assert_eq!(SessionLayout::for_width(380.0), SessionLayout::Compact);
+        assert_eq!(SessionLayout::for_width(459.9), SessionLayout::Compact);
+        assert_eq!(SessionLayout::for_width(460.0), SessionLayout::Standard);
+        assert_eq!(SessionLayout::for_width(520.0), SessionLayout::Standard);
+    }
+
+    #[test]
+    fn duplicate_sessions_keep_pid_order_regardless_of_activity() {
+        let webview = proc_name("msedgewebview2");
+        let music = proc_name("Music");
+        let settings = AppSettings {
+            target_process_name: music.clone(),
+            ..AppSettings::default()
+        };
+        let input = |pid, state| SessionRowInput {
+            process_name: &music,
+            display_name: " Music Player ",
+            pid,
+            state,
+            peak_db: -12.0,
+            exe_path: None,
+            is_system_sounds: false,
+        };
+        let other = SessionRowInput {
+            process_name: &webview,
+            display_name: "",
+            ..input(1, SessionState::Active)
+        };
+        let rows = build_session_rows_from_iter(
+            [
+                other,
+                input(9, SessionState::Active),
+                input(3, SessionState::Inactive),
+            ],
+            &settings,
+            &HashSet::new(),
+        );
+        assert_eq!(
+            rows.iter().map(|r| (r.label, r.pid)).collect::<Vec<_>>(),
+            [("Music Player", 3), ("Music Player", 9), ("WebView2", 1)]
+        );
+    }
+
+    #[test]
     fn build_session_rows_assigns_roles_highlights_and_filters_expired() {
         let settings = AppSettings {
             target_process_name: proc_name("Spotify"),
@@ -741,6 +831,7 @@ mod tests {
         let inputs = [
             SessionRowInput {
                 process_name: &spotify,
+                display_name: "",
                 pid: 100,
                 state: SessionState::Active,
                 peak_db: -14.2,
@@ -749,6 +840,7 @@ mod tests {
             },
             SessionRowInput {
                 process_name: &fl,
+                display_name: "",
                 pid: 200,
                 state: SessionState::Active,
                 peak_db: -6.0,
@@ -757,6 +849,7 @@ mod tests {
             },
             SessionRowInput {
                 process_name: &chrome,
+                display_name: "",
                 pid: 300,
                 state: SessionState::Inactive,
                 peak_db: -60.0,
@@ -765,6 +858,7 @@ mod tests {
             },
             SessionRowInput {
                 process_name: &sys,
+                display_name: "",
                 pid: 0,
                 state: SessionState::Active,
                 peak_db: -20.0,
@@ -773,6 +867,7 @@ mod tests {
             },
             SessionRowInput {
                 process_name: &expired,
+                display_name: "",
                 pid: 400,
                 state: SessionState::Expired,
                 peak_db: -60.0,
@@ -781,7 +876,8 @@ mod tests {
             },
         ];
 
-        let rows = build_session_rows_from_iter(inputs, &settings, &active_triggers);
+        let rows =
+            build_session_rows_from_iter(inputs.into_iter().rev(), &settings, &active_triggers);
         assert_eq!(rows.len(), 4, "expired session must be omitted");
 
         for (phase, target, trigger) in [

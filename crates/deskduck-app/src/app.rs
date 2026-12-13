@@ -31,7 +31,7 @@ use crate::log_view::{
     LogViewState, MAX_LOG_LINES, format_log_entry, local_time_hms, push_log_line, view_log,
 };
 use crate::rotary_knob::Timing;
-use crate::sessions::{SessionsViewState, apply_meter_updates, view_sessions};
+use crate::sessions::{SessionLayout, SessionsViewState, apply_meter_updates, view_sessions};
 use crate::shutdown::ShutdownCoordinator;
 use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TabHighlight};
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
@@ -58,6 +58,8 @@ pub(crate) enum Message {
     Daemon(DaemonEvent),
     WindowCloseRequested(window::Id),
     WindowClosed(window::Id),
+    WindowResized(window::Id, Size),
+    ToggleSessionDetails,
     SelectTab(Tab),
     ToggleEnabled,
     TestDuck,
@@ -125,6 +127,8 @@ pub(crate) struct DeskDuckApp {
     active_tab: Tab,
     meter_demand: MeterDemand,
     main_window: Option<window::Id>,
+    window_width: f32,
+    session_details: bool,
     tray: Option<TrayController>,
     coordinator: Arc<ShutdownCoordinator>,
     icon_rgba: Arc<(Vec<u8>, u32, u32)>,
@@ -175,6 +179,8 @@ impl DeskDuckApp {
             active_tab: Tab::Controls,
             meter_demand: MeterDemand::Idle,
             main_window: Some(id),
+            window_width: DEFAULT_WINDOW_WIDTH,
+            session_details: false,
             tray,
             coordinator: config.coordinator,
             icon_rgba,
@@ -203,6 +209,11 @@ impl DeskDuckApp {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::WindowCloseRequested(id) => self.handle_window_close_requested(id),
+            Message::WindowResized(id, size) => self.handle_window_resize(id, size),
+            Message::ToggleSessionDetails => {
+                self.session_details = !self.session_details;
+                Task::none()
+            }
             Message::WindowClosed(id) => self.handle_window_closed(id),
             Message::Daemon(DaemonEvent::ShowWindow) => self.open_or_focus_window(),
             Message::Daemon(DaemonEvent::TrayAction(action)) => self.handle_tray_action(action),
@@ -288,6 +299,7 @@ impl DeskDuckApp {
                 Task::none()
             }
             Message::CloseOverlays => {
+                self.session_details = false;
                 self.target_picker_open = false;
                 Task::none()
             }
@@ -300,6 +312,7 @@ impl DeskDuckApp {
         Subscription::batch([
             Subscription::run(daemon_event_stream).map(Message::Daemon),
             window::close_requests().map(Message::WindowCloseRequested),
+            window::resize_events().map(|(id, size)| Message::WindowResized(id, size)),
             window::close_events().map(Message::WindowClosed),
             keyboard::listen()
                 .with(self.active_tab)
@@ -328,6 +341,11 @@ impl DeskDuckApp {
             }
             Tab::Sessions => {
                 let view_state = SessionsViewState {
+                    layout: if self.session_details {
+                        SessionLayout::Details
+                    } else {
+                        SessionLayout::for_width(self.window_width)
+                    },
                     sessions: &self.sessions,
                     settings: &self.settings,
                     active_triggers: &self.active_triggers,
@@ -430,6 +448,13 @@ impl DeskDuckApp {
         } else {
             self.exit_cleanly()
         }
+    }
+
+    fn handle_window_resize(&mut self, id: window::Id, size: Size) -> Task<Message> {
+        if self.main_window == Some(id) {
+            self.window_width = size.width;
+        }
+        Task::none()
     }
 
     fn handle_window_closed(&mut self, id: window::Id) -> Task<Message> {
@@ -587,6 +612,7 @@ impl DeskDuckApp {
         } else {
             let (id, open_task) = window::open(main_window_settings(&self.icon_rgba));
             self.main_window = Some(id);
+            self.window_width = DEFAULT_WINDOW_WIDTH;
             self.sync_meter_demand();
             open_task
                 .then(|opened_id| window::run(opened_id, tint_iced_window))
@@ -647,10 +673,24 @@ fn tab_button(label: String, tab: Tab, active: Tab) -> Element<'static, Message>
 }
 
 fn handle_keyboard_event((active, event): (Tab, keyboard::Event)) -> Option<Message> {
-    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+    let keyboard::Event::KeyPressed {
+        key,
+        modifiers,
+        repeat,
+        ..
+    } = event
+    else {
         return None;
     };
     match key {
+        Key::Character(c)
+            if active == Tab::Sessions
+                && modifiers == Modifiers::CTRL
+                && !repeat
+                && c.as_str().eq_ignore_ascii_case("i") =>
+        {
+            Some(Message::ToggleSessionDetails)
+        }
         Key::Named(Named::Escape) => Some(Message::CloseOverlays),
         Key::Named(Named::Tab) => Some(tab_action(active, modifiers)),
         _ => None,
