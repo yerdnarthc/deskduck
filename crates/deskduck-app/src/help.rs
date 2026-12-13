@@ -1,10 +1,10 @@
 //! Topic navigation and reference content for the Help tab.
 
 use iced::widget::{Id, button, column, container, row, rule, scrollable, text};
-use iced::{Element, Length};
+use iced::{Element, Length, padding};
 
 use crate::app::Message;
-use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM};
+use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_SM, TEXT_XL};
 
 const PROSE_MAX_WIDTH: f32 = 640.0;
 
@@ -20,9 +20,10 @@ pub(crate) enum HelpTopic {
 enum Entry {
     Paragraph(&'static str),
     Definition(&'static str, &'static str),
+    Step(&'static str, &'static str),
 }
 
-use Entry::{Definition, Paragraph};
+use Entry::{Definition, Paragraph, Step};
 
 type Section = (&'static str, &'static [Entry]);
 
@@ -66,14 +67,17 @@ impl HelpTopic {
 const SETUP: &[Section] = &[(
     "Quick setup",
     &[
-        Paragraph(
-            "1. Open Controls. Under Music app, choose Pick app or type a process name and press Enter to apply it.",
+        Step(
+            "1.",
+            "Open Controls. Under Music app, choose Pick app or type a process name and press Enter to apply it.",
         ),
-        Paragraph(
-            "2. Start playback in your music app. In Trigger apps, check the apps that should lower your music.",
+        Step(
+            "2.",
+            "Start playback in your music app. In Trigger apps, check the apps that should lower your music.",
         ),
-        Paragraph(
-            "3. Turn on Auto ducking. When the music is at its normal volume, choose Test Duck on Controls to hear it lower and return.",
+        Step(
+            "3.",
+            "Turn on Auto ducking. When the music is at its normal volume, choose Test Duck on Controls to hear it lower and return.",
         ),
     ],
 )];
@@ -267,19 +271,32 @@ fn topic_button(topic: HelpTopic, active: HelpTopic) -> Element<'static, Message
 }
 
 fn section(title: &'static str, entries: &[Entry]) -> Element<'static, Message> {
-    let mut group = column![text(title).font(FONT_UI_BOLD).size(TEXT_BASE)].spacing(SP_2);
+    let mut content = column![].spacing(SP_3).width(Length::Fill);
     for entry in entries {
-        let item: Element<'_, Message> = match *entry {
+        let item: Element<'static, Message> = match *entry {
             Paragraph(body) => body_text(body).into(),
             Definition(label, body) => column![
                 text(label).font(FONT_UI_BOLD).size(TEXT_SM),
-                body_text(body)
+                container(body_text(body)).padding(padding::left(SP_2)),
             ]
+            .spacing(SP_1)
+            .into(),
+            Step(number, body) => row![
+                body_text(number).font(FONT_UI_BOLD).width(SP_4),
+                body_text(body).width(Length::Fill),
+            ]
+            .spacing(SP_1)
             .into(),
         };
-        group = group.push(item);
+        content = content.push(item);
     }
-    group.width(Length::Fill).into()
+    column![
+        text(title).font(FONT_UI_BOLD).size(TEXT_XL),
+        container(content).padding(padding::left(SP_3)),
+    ]
+    .spacing(SP_2)
+    .width(Length::Fill)
+    .into()
 }
 
 fn body_text(body: &'static str) -> text::Text<'static> {
@@ -290,7 +307,7 @@ fn body_text(body: &'static str) -> text::Text<'static> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Definition, HelpTopic, Paragraph};
+    use super::{Definition, HelpTopic, Paragraph, Step};
 
     #[test]
     fn help_copy_uses_plain_punctuation() {
@@ -308,7 +325,7 @@ mod tests {
                 for entry in entries {
                     match entry {
                         Paragraph(body) => check(body),
-                        Definition(label, body) => {
+                        Definition(label, body) | Step(label, body) => {
                             check(label);
                             check(body);
                         }
