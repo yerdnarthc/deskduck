@@ -1,35 +1,35 @@
 <a id="readme-top"></a>
 
 <div align="center">
-  <a href="https://github.com/yerdnarthc/deskduck">
-    <img src="crates/deskduck-app/assets/icon.png" alt="DeskDuck" width="128" />
+  <a href="https://github.com/yerdnarthc/muscduck">
+    <img src="crates/muscduck-app/assets/icon.png" alt="MuscDuck" width="128" />
   </a>
 
-  <h1 align="center">DeskDuck</h1>
+  <h1 align="center">MuscDuck</h1>
 
   <p align="center">
     Automatic Windows audio ducking for your music app.
     <br />
     <br />
-    <a href="https://github.com/yerdnarthc/deskduck/releases">Download</a>
+    <a href="https://github.com/yerdnarthc/muscduck/releases">Download</a>
     &middot;
     <a href="#demo">View Demo</a>
     &middot;
-    <a href="https://github.com/yerdnarthc/deskduck/issues/new?labels=bug">Report Bug</a>
+    <a href="https://github.com/yerdnarthc/muscduck/issues/new?labels=bug">Report Bug</a>
     &middot;
-    <a href="https://github.com/yerdnarthc/deskduck/issues/new?labels=enhancement">Request Feature</a>
+    <a href="https://github.com/yerdnarthc/muscduck/issues/new?labels=enhancement">Request Feature</a>
   </p>
 </div>
 
 <p align="center">
-  <a href="https://github.com/yerdnarthc/deskduck/releases"><img src="https://img.shields.io/github/v/release/yerdnarthc/deskduck?include_prereleases&label=release" alt="Latest Release" /></a>
-  <a href="https://github.com/yerdnarthc/deskduck/actions/workflows/rust.yml"><img src="https://github.com/yerdnarthc/deskduck/actions/workflows/rust.yml/badge.svg" alt="CI Build Status" /></a>
+  <a href="https://github.com/yerdnarthc/muscduck/releases"><img src="https://img.shields.io/github/v/release/yerdnarthc/muscduck?include_prereleases&label=release" alt="Latest Release" /></a>
+  <a href="https://github.com/yerdnarthc/muscduck/actions/workflows/rust.yml"><img src="https://github.com/yerdnarthc/muscduck/actions/workflows/rust.yml/badge.svg" alt="CI Build Status" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-0078D4" alt="Platform: Windows x64" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-yellow.svg" alt="License: MIT" /></a>
-  <a href="https://github.com/yerdnarthc/deskduck/releases"><img src="https://img.shields.io/github/downloads/yerdnarthc/deskduck/total" alt="Downloads" /></a>
+  <a href="https://github.com/yerdnarthc/muscduck/releases"><img src="https://img.shields.io/github/downloads/yerdnarthc/muscduck/total" alt="Downloads" /></a>
 </p>
 
-Stop pausing Spotify or digging into the Windows Volume Mixer every time you preview a mix in FL Studio, test sound in Godot, or hop on a Discord call. DeskDuck watches the apps you pick, lowers only your music app's Windows audio session while they play, and brings your music right back when they go quiet.
+Stop pausing Spotify or digging into the Windows Volume Mixer every time you preview a mix in FL Studio, test sound in Godot, or hop on a Discord call. MuscDuck watches the apps you pick, lowers only your music app's Windows audio session while they play, and brings your music right back when they go quiet.
 
 <details>
   <summary>Table of Contents</summary>
@@ -62,15 +62,15 @@ Stop pausing Spotify or digging into the Windows Volume Mixer every time you pre
 
 ## Demo
 
-https://github.com/user-attachments/assets/dd12a926-7ee6-45a8-8646-e4beb4b93c30
+https://github.com/user-attachments/assets/e6af1685-6954-495e-93ca-0be0da867962
 
 ## Features
 
-- 🎵 **Only your music gets quiet.** DeskDuck touches your music app's Windows audio session and nothing else. Your DAW, game engine, call audio, and master volume stay right where you left them.
+- 🎵 **Only your music gets quiet.** MuscDuck touches your music app's Windows audio session and nothing else. Your DAW, game engine, call audio, and master volume stay right where you left them.
 - 🦀 **Written in Rust, built to live in your tray.** Install with the Windows Setup Wizard or run the standalone ~4 MiB portable `.exe` — no `.NET` runtime required. Close it to the tray and it sits at ~1.2 MiB of RAM and 0% CPU, then pops back open in ~33 ms. You can leave it running all day and forget it is there.
 - 🎚️ **Trigger on activity or actual loudness.** Use Session activity to duck the moment a trigger app opens an audio stream, or switch to Audio level with a dBFS threshold so silent background streams never hold your music down.
 - 🎛️ **Shape the fade to fit your workflow.** Dial in Attack, Hold, and Release with live rotary knobs, then click Test Duck to hear the exact drop and return before you get back to work.
-- 🛡️ **Your volume always comes back.** DeskDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or DeskDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
+- 🛡️ **Your volume always comes back.** MuscDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or MuscDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
 - ⌨️ **Fast Gruvbox Dark UI with full keyboard control.** Embedded fonts, crisp keyboard focus rings, and shortcuts to switch tabs or toggle ducking without taking your hands off the keyboard.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -80,24 +80,24 @@ https://github.com/user-attachments/assets/dd12a926-7ee6-45a8-8646-e4beb4b93c30
 <table>
   <tr>
     <td align="center">
-      <img src="docs/screenshots/controls.png" alt="DeskDuck Controls tab" width="100%" />
+      <img src="docs/screenshots/controls.png" alt="MuscDuck Controls tab" width="100%" />
       <br />
       <strong>Controls:</strong> music target, trigger apps, detection mode, and timing knobs.
     </td>
     <td align="center">
-      <img src="docs/screenshots/sessions.png" alt="DeskDuck Sessions tab" width="100%" />
+      <img src="docs/screenshots/sessions.png" alt="MuscDuck Sessions tab" width="100%" />
       <br />
       <strong>Sessions:</strong> live audio sessions, target state, and peak meters.
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="docs/screenshots/log.png" alt="DeskDuck Log tab" width="100%" />
+      <img src="docs/screenshots/log.png" alt="MuscDuck Log tab" width="100%" />
       <br />
       <strong>Log:</strong> last 300 ducking events and volume recovery decisions.
     </td>
     <td align="center">
-      <img src="docs/screenshots/help.png" alt="DeskDuck Help tab" width="100%" />
+      <img src="docs/screenshots/help.png" alt="MuscDuck Help tab" width="100%" />
       <br />
       <strong>Help:</strong> built-in guide for setup, detection modes, and recovery.
     </td>
@@ -110,20 +110,20 @@ https://github.com/user-attachments/assets/dd12a926-7ee6-45a8-8646-e4beb4b93c30
 
 ### Download
 
-Download DeskDuck for Windows x64 from the [latest release](https://github.com/yerdnarthc/deskduck/releases) (see [Code Signing Policy](docs/CODE_SIGNING.md) for signing, checksums, and privacy details):
+Download MuscDuck for Windows x64 from the [latest release](https://github.com/yerdnarthc/muscduck/releases) (see [Code Signing Policy](docs/CODE_SIGNING.md) for signing, checksums, and privacy details):
 
-- **Windows Setup Wizard (Recommended):** `DeskDuck-<version>-Setup.exe` — installs per-user by default under `%LocalAppData%\Programs\DeskDuck\` without UAC (optional All Users mode), adds a Start Menu shortcut, and offers optional Desktop shortcut, Start with Windows, and Launch on finish. Upgrades close a running tray instance cleanly and preserve `%APPDATA%\DeskDuck\settings.json`. Uninstall cleanly via Windows Add/Remove Programs (settings are kept unless you opt in to delete them).
-- **Standalone Portable Binary:** `DeskDuck-<version>-portable.exe` — single `.exe` with no installer or `.NET` runtime required.
+- **Windows Setup Wizard (Recommended):** `MuscDuck-<version>-Setup.exe` — installs per-user by default under `%LocalAppData%\Programs\MuscDuck\` without UAC (optional All Users mode), adds a Start Menu shortcut, and offers optional Desktop shortcut, Start with Windows, and Launch on finish. Upgrades close a running tray instance cleanly and preserve `%APPDATA%\MuscDuck\settings.json`. Uninstall cleanly via Windows Add/Remove Programs (settings are kept unless you opt in to delete them).
+- **Standalone Portable Binary:** `MuscDuck-<version>-portable.exe` — single `.exe` with no installer or `.NET` runtime required.
 
 ### Setup
 
-1. Install with `DeskDuck-<version>-Setup.exe` (or run `DeskDuck-<version>-portable.exe`), choose your Music app (for example, `Spotify`) on Controls, and click Apply.
+1. Install with `MuscDuck-<version>-Setup.exe` (or run `MuscDuck-<version>-portable.exe`), choose your Music app (for example, `Spotify`) on Controls, and click Apply.
 2. Play sound in the apps that should interrupt your music and check them under Trigger apps.
 3. Turn Auto ducking on at the top of the window and click Test Duck to preview the fade. At 25%, a music session at 80% drops to 20% and returns to 80%.
-4. Close the window to keep monitoring in the system tray. Double-click the tray icon or launch DeskDuck again to reopen the same instance.
+4. Close the window to keep monitoring in the system tray. Double-click the tray icon or launch MuscDuck again to reopen the same instance.
 
 > **Upgrading from v1.0.1-beta (C# / .NET 10)?**
-> Exit v1 before starting v2. DeskDuck v2 reads your existing `%APPDATA%\DeskDuck\settings.json` automatically. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/deskduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/deskduck/tree/legacy/csharp-v1) branch.
+> Exit v1 before starting v2. MuscDuck v2 reads your existing `%APPDATA%\MuscDuck\settings.json` automatically. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/muscduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/muscduck/tree/legacy/csharp-v1) branch.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -148,7 +148,7 @@ Drag vertically, hold Shift for fine adjustments, or scroll the mouse wheel. Wit
 
 Press Ctrl+Tab or Ctrl+Shift+Tab to switch between Controls, Sessions, Log, and Help. Press Tab or Shift+Tab to focus Auto ducking on any tab, then press Space to toggle it. Sessions orders music sessions first, followed by triggers and other apps, and Ctrl+I reveals full process names and PIDs.
 
-Before every duck, DeskDuck saves your pre-duck volume. If the music app closes or DeskDuck exits unexpectedly, it restores the session when the app returns, unless you manually raised the volume yourself.
+Before every duck, MuscDuck saves your pre-duck volume. If the music app closes or MuscDuck exits unexpectedly, it restores the session when the app returns, unless you manually raised the volume yourself.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -174,7 +174,7 @@ Requires the x64 MSVC Rust toolchain (Rust 1.92+), Visual Studio C++ Build Tools
 
 ```powershell
 cargo build --release
-.\target\release\DeskDuck.exe
+.\target\release\MuscDuck.exe
 ```
 
 Run workspace checks:
@@ -189,9 +189,9 @@ cargo test --workspace
 
 | Crate | Responsibility |
 | --- | --- |
-| [deskduck-core](crates/deskduck-core) | Pure safe Rust ducking engine, process matching, recovery logic, and JSON settings |
-| [deskduck-audio](crates/deskduck-audio) | Windows Core Audio (WASAPI) on a dedicated COM thread, session callbacks, and meters |
-| [deskduck-app](crates/deskduck-app) | `iced` daemon, `tiny-skia` UI, system tray, single-instance handoff, and shutdown handling |
+| [muscduck-core](crates/muscduck-core) | Pure safe Rust ducking engine, process matching, recovery logic, and JSON settings |
+| [muscduck-audio](crates/muscduck-audio) | Windows Core Audio (WASAPI) on a dedicated COM thread, session callbacks, and meters |
+| [muscduck-app](crates/muscduck-app) | `iced` daemon, `tiny-skia` UI, system tray, single-instance handoff, and shutdown handling |
 
 See [docs/monitor-cli.md](docs/monitor-cli.md) for testing WASAPI session monitoring without the UI.
 
@@ -207,7 +207,7 @@ See [docs/monitor-cli.md](docs/monitor-cli.md) for testing WASAPI session monito
 
 ## Contributing
 
-Contributions are welcome. Check the [open issues](https://github.com/yerdnarthc/deskduck/issues) to report a bug, suggest a feature, or pick up an open task.
+Contributions are welcome. Check the [open issues](https://github.com/yerdnarthc/muscduck/issues) to report a bug, suggest a feature, or pick up an open task.
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feat/your-feature`)
@@ -221,7 +221,7 @@ Contributions are welcome. Check the [open issues](https://github.com/yerdnarthc
 
 Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
-DeskDuck runs locally on Windows with zero telemetry, analytics, or crash reporting. See [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md) for our full code signing policy, build integrity details, team roles, and privacy policy.
+MuscDuck runs locally on Windows with zero telemetry, analytics, or crash reporting. See [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md) for our full code signing policy, build integrity details, team roles, and privacy policy.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

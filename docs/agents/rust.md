@@ -6,15 +6,15 @@ Recorded configuration for engineering skills working in this repository. This f
 
 - **Edition:** `2024`
 - **MSRV:** `1.92` (kept in sync across `Cargo.toml` `rust-version` and `clippy.toml` `msrv`)
-- **Async runtime:** None in `deskduck-core` / `deskduck-audio` (dedicated MTA COM thread for WASAPI); `iced` daemon in `deskduck-app`
+- **Async runtime:** None in `muscduck-core` / `muscduck-audio` (dedicated MTA COM thread for WASAPI); `iced` daemon in `muscduck-app`
 - **`no_std`:** `std` (Windows desktop application, `win-x64`)
-- **Unsafe policy:** Allowed with review at workspace level (`unsafe_op_in_unsafe_fn`, `undocumented_unsafe_blocks`, `multiple_unsafe_ops_per_block`, `missing_safety_doc` denied); `deskduck-core` is `#![forbid(unsafe_code)]`
+- **Unsafe policy:** Allowed with review at workspace level (`unsafe_op_in_unsafe_fn`, `undocumented_unsafe_blocks`, `multiple_unsafe_ops_per_block`, `missing_safety_doc` denied); `muscduck-core` is `#![forbid(unsafe_code)]`
 
 ## Workspace crates
 
-- `crates/deskduck-core` — pure safe domain logic, settings persistence, deterministic ducking engine
-- `crates/deskduck-audio` — Windows Core Audio (WASAPI) session monitoring and volume control (COM FFI)
-- `crates/deskduck-app` — `iced` 0-window tray daemon binary (`DeskDuck`)
+- `crates/muscduck-core` — pure safe domain logic, settings persistence, deterministic ducking engine
+- `crates/muscduck-audio` — Windows Core Audio (WASAPI) session monitoring and volume control (COM FFI)
+- `crates/muscduck-app` — `iced` 0-window tray daemon binary (`MuscDuck`)
 
 ## Verification commands
 
@@ -26,7 +26,7 @@ cargo test --workspace
 
 When diagnosing clippy failures under `rtk`, use `rtk bypass cargo clippy --workspace --all-targets -- -D warnings` so error lines are not condensed away. Note: `clippy::incompatible_msrv` checks std APIs only (not newer language syntax); run `cargo +<MSRV> check --workspace` (using `rust-version` from `Cargo.toml`) when that toolchain is installed locally.
 
-For `v1.0.1-beta` C# parity reference, read from git tag `v1.0.1-beta` (`git show v1.0.1-beta:DeskDuck/...`); working-tree `DeskDuck/` only holds ignored build artifacts.
+For `v1.0.1-beta` C# parity reference, read from git tag `v1.0.1-beta` (`git show v1.0.1-beta:MuscDuck/...`); working-tree `MuscDuck/` only holds ignored build artifacts.
 
 Optional supply-chain check: `cargo audit`. (`cargo hack`, `cargo udeps`, and `cargo miri` are not currently configured.) After adding or reorganizing modules across tickets, run `codegraph sync` to keep the local `.codegraph/` index fresh.
 
@@ -48,8 +48,8 @@ Optional supply-chain check: `cargo audit`. (`cargo hack`, `cargo udeps`, and `c
 - `iced_tiny_skia` uses grayscale AA (no ClearType); pair `Jost` Medium (500) / Bold (700) with `Iosevka Extended` (`Stretch::Expanded`).
 - Keep table headers inside the same container and padding as rows, set `text::Wrapping::None` on fixed single-line numeric/status cells, and pair status colors with a text cue.
 - Log lines use plain ASCII `<tag>: <lowercase message>` with no em-dashes, arrows, or trailing periods; UI and Help prose uses plain punctuation without em-dashes.
-- UI visual verification is manual on Windows (`target\release\DeskDuck.exe`); skip `iced-remote` headless setup.
-- Automated window open/close checks must use Win32 `EnumWindows` + `IsWindowVisible` (title `"DeskDuck"`) instead of `Process.MainWindowHandle`, because hidden tray and session-end windows keep `MainWindowHandle` non-zero. Reuse `scripts/measure-release.ps1` for release memory, reopen latency, and 100-cycle soak checks.
+- UI visual verification is manual on Windows (`target\release\MuscDuck.exe`); skip `iced-remote` headless setup.
+- Automated window open/close checks must use Win32 `EnumWindows` + `IsWindowVisible` (title `"MuscDuck"`) instead of `Process.MainWindowHandle`, because hidden tray and session-end windows keep `MainWindowHandle` non-zero. Reuse `scripts/measure-release.ps1` for release memory, reopen latency, and 100-cycle soak checks.
 
 ## Pre-commit hook
 

@@ -1,5 +1,5 @@
 ---
-name: DeskDuck
+name: MuscDuck
 description: Gruvbox Dark controls for the Windows tray app
 colors:
   BG_HARD: "#1D2021"
@@ -303,13 +303,13 @@ components:
     padding: 8px 4px
 ---
 
-# Design System: DeskDuck
+# Design System: MuscDuck
 
 ## Overview
 
 **Creative North Star: "A Windows volume mixer"**
 
-DeskDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. The reason lines up under the state word. A single Auto ducking switch stays in the upper right on every tab, even when the controls scroll.
+MuscDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. The reason lines up under the state word. A single Auto ducking switch stays in the upper right on every tab, even when the controls scroll.
 
 Keep feedback quiet and precise. Current volume sits immediately beside Music app. The requested fraction sits beside Duck to. In the [ducked example](docs/screenshots/issue-22/ducked.png), those readings are 20% and 25% respectively. Keeping each number beside its label makes the difference clear.
 
@@ -321,7 +321,7 @@ Keep feedback quiet and precise. Current volume sits immediately beside Music ap
 
 ## Colors
 
-The [Gruvbox Dark theme](crates/deskduck-app/src/theme.rs) defines the palette. Use its Rust names when discussing changes.
+The [Gruvbox Dark theme](crates/muscduck-app/src/theme.rs) defines the palette. Use its Rust names when discussing changes.
 
 | Token | Where it appears |
 | --- | --- |
@@ -340,7 +340,7 @@ The [Gruvbox Dark theme](crates/deskduck-app/src/theme.rs) defines the palette. 
 
 ## Typography
 
-Jost Medium (500) is the default UI face. Jost Bold (700) marks hierarchy. Iosevka uses expanded stretch in both regular and bold weights. The [app bundles all four faces](crates/deskduck-app/src/main.rs).
+Jost Medium (500) is the default UI face. Jost Bold (700) marks hierarchy. Iosevka uses expanded stretch in both regular and bold weights. The [app bundles all four faces](crates/muscduck-app/src/main.rs).
 
 | Size | Jost | Iosevka |
 | --- | --- | --- |
@@ -353,7 +353,7 @@ Keep numbers and units together. The log sets a relative line height of 1.3. In 
 
 ## Layout
 
-Dimensions are logical pixels. The [window](crates/deskduck-app/src/app.rs) opens at 520 × 720 and resizes down to 380 × 560. Both sizes use the same layout. Keep the output device and navigation above the scrolling content.
+Dimensions are logical pixels. The [window](crates/muscduck-app/src/app.rs) opens at 520 × 720 and resizes down to 380 × 560. Both sizes use the same layout. Keep the output device and navigation above the scrolling content.
 
 - `SP_1` (4 px) connects labels to fields and separates neighboring tabs.
 - `SP_2` (8 px) separates controls within a row and sets vertical padding on action buttons.
@@ -382,7 +382,7 @@ Test Duck is available only for an applied music app with a confirmed session vo
 
 ### State and app selection
 
-The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with READY, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Auto ducking on or Auto ducking off label share a fixed 192 px width. Tab or Shift+Tab draws a 1.5 px `ACCENT` outline around both. Clicking the switch or label clears the outline and keeps Space available. READY with Waiting for a trigger means automation is on and the music is at normal volume. The track changes from `ACCENT` to `SURFACE_RAISED` when off. Keep the output on one line beneath DeskDuck. When the full name is too wide, show the device type, then shorten it with an ellipsis if necessary. Hover reveals the full output name.
+The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with READY, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Auto ducking on or Auto ducking off label share a fixed 192 px width. Tab or Shift+Tab draws a 1.5 px `ACCENT` outline around both. Clicking the switch or label clears the outline and keeps Space available. READY with Waiting for a trigger means automation is on and the music is at normal volume. The track changes from `ACCENT` to `SURFACE_RAISED` when off. Keep the output on one line beneath MuscDuck. When the full name is too wide, show the device type, then shorten it with an ellipsis if necessary. Hover reveals the full output name.
 
 The Music app field uses `BG_HARD` at rest and `SURFACE` on hover. Only focus draws a 1 px `ACCENT` outline. Checkboxes use flat fills without outlines. Unchecked boxes use `CONTROL_EDGE` and brighten to `TEXT_MUTED` on hover. Checked boxes use `ACCENT` and `ACCENT_HOVER` with a `BG_HARD` checkmark. Enter applies the name. Escape closes the picker. Each trigger choice includes its 16 px checkbox, optional icon, label and clickable padding. The two detection modes use radio buttons. Audio level pairs the threshold with its release condition. At -48 dB, show Releases below -51 dB. When the cutoff is at or below the meter floor, show Releases when inactive.
 
@@ -390,11 +390,11 @@ The Music app field uses `BG_HARD` at rest and `SURFACE` on hover. Only focus dr
 
 Sliders use a 4 px track and a circular handle with a 7.5 px radius. While dragging, the filled track uses `ACCENT_PRESSED` and the handle uses `ACCENT` with a `TEXT_PRIMARY` outline.
 
-The [rotary knob](crates/deskduck-app/src/rotary_knob.rs) reserves 84 px above the value and caption. Eleven ticks span 270 degrees. The 6 px active arc grows to 8.5 px during drag. Tab or Shift+Tab draws a 1.5 px outline inset by 4 px around the whole control. Clicking, dragging or adjusting the knob with the wheel clears its outline. Preserve vertical drag, Shift-drag, wheel adjustment and double-click reset.
+The [rotary knob](crates/muscduck-app/src/rotary_knob.rs) reserves 84 px above the value and caption. Eleven ticks span 270 degrees. The 6 px active arc grows to 8.5 px during drag. Tab or Shift+Tab draws a 1.5 px outline inset by 4 px around the whole control. Clicking, dragging or adjusting the knob with the wheel clears its outline. Preserve vertical drag, Shift-drag, wheel adjustment and double-click reset.
 
 ### Keyboard and session feedback
 
-Ctrl+Tab and Ctrl+Shift+Tab cycle through views. Tab and Shift+Tab reach Auto ducking on every tab. Space toggles the focused switch. Controls also includes the target field and timing knobs in that order. Keep the focus outline visible after scrolling. In Sessions, use TRIGGER for configured apps. When measured volume falls below the music app’s captured starting volume at displayed precision, change each confirmed reduced music session from TARGET to DUCKED on a green row. Compare each session against its own volume before DeskDuck first wrote to it. When current music session percentages differ, display Mixed in Sessions and Mixed volumes in Controls. Show each measured volume in session details. In Audio level mode, highlight each triggering app’s highest active reading in amber, including exact ties. In Session activity mode, highlight all active sessions of each triggering app. During Hold and Release only the reduced music app stays highlighted. Use `TEXT_PRIMARY` for PIDs, inactive states, unavailable levels and expanded details on highlighted rows. Keep text contrast at or above 4.5:1 against the rendered row background. Missing or unavailable readings get guidance in place of a percentage.
+Ctrl+Tab and Ctrl+Shift+Tab cycle through views. Tab and Shift+Tab reach Auto ducking on every tab. Space toggles the focused switch. Controls also includes the target field and timing knobs in that order. Keep the focus outline visible after scrolling. In Sessions, use TRIGGER for configured apps. When measured volume falls below the music app’s captured starting volume at displayed precision, change each confirmed reduced music session from TARGET to DUCKED on a green row. Compare each session against its own volume before MuscDuck first wrote to it. When current music session percentages differ, display Mixed in Sessions and Mixed volumes in Controls. Show each measured volume in session details. In Audio level mode, highlight each triggering app’s highest active reading in amber, including exact ties. In Session activity mode, highlight all active sessions of each triggering app. During Hold and Release only the reduced music app stays highlighted. Use `TEXT_PRIMARY` for PIDs, inactive states, unavailable levels and expanded details on highlighted rows. Keep text contrast at or above 4.5:1 against the rendered row background. Missing or unavailable readings get guidance in place of a percentage.
 
 ## Do's and Don'ts
 
