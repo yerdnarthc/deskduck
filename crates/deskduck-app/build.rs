@@ -5,10 +5,7 @@ fn main() -> std::io::Result<()> {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/app.ico");
         res.set("ProductName", "DeskDuck");
-        res.set(
-            "FileDescription",
-            "Automatic Windows audio ducking for your music app",
-        );
+        res.set("FileDescription", "DeskDuck");
         res.compile()?;
     }
 
