@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 crossbeam-channel.workspace = true
+futures-executor.workspace = true
 deskduck-core.workspace = true
 deskduck-audio.workspace = true
 iced.workspace = true

@@ -134,6 +134,15 @@ fn apply_meter_updates_by<T>(
     if levels.is_empty() || sessions.is_empty() {
         return;
     }
+    if levels.len() <= 32 {
+        for session in sessions {
+            let target_id = id_of(session);
+            if let Some((_, db)) = levels.iter().find(|(id, _)| id.as_str() == target_id) {
+                set_db(session, *db);
+            }
+        }
+        return;
+    }
     let map: HashMap<&str, Option<f64>> =
         levels.iter().map(|(id, db)| (id.as_str(), *db)).collect();
     for session in sessions {

@@ -49,6 +49,7 @@ Optional supply-chain check: `cargo audit`. (`cargo hack`, `cargo udeps`, and `c
 - Keep table headers inside the same container and padding as rows, set `text::Wrapping::None` on fixed single-line numeric/status cells, and pair status colors with a text cue.
 - Log lines use plain ASCII `<tag>: <lowercase message>` with no em-dashes, arrows, or trailing periods; UI and Help prose uses plain punctuation without em-dashes.
 - UI visual verification is manual on Windows (`target\release\DeskDuck.exe`); skip `iced-remote` headless setup.
+- Automated window open/close checks must use Win32 `EnumWindows` + `IsWindowVisible` (title `"DeskDuck"`) instead of `Process.MainWindowHandle`, because hidden tray and session-end windows keep `MainWindowHandle` non-zero. Reuse `scripts/measure-release.ps1` for release memory, reopen latency, and 100-cycle soak checks.
 
 ## Pre-commit hook
 

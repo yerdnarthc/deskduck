@@ -124,6 +124,7 @@ pub(crate) fn run_worker(
         engine,
         last_volume: None,
         meter_demand: MeterDemand::Idle,
+        last_emitted_meters: HashMap::new(),
         meter_deadline: None,
         device_switch_deadline: None,
         internal_tx,
@@ -156,6 +157,7 @@ struct AudioWorker {
     engine: DuckEngine,
     last_volume: Option<(ProcessName, TargetVolume, Vec<TargetSessionVolume>)>,
     meter_demand: MeterDemand,
+    last_emitted_meters: HashMap<String, Option<i16>>,
     meter_deadline: Option<Instant>,
     device_switch_deadline: Option<Instant>,
     internal_tx: Sender<InternalEvent>,
@@ -234,6 +236,7 @@ impl AudioWorker {
                 let was_active = self.meter_demand == MeterDemand::Active;
                 self.meter_demand = demand;
                 if demand == MeterDemand::Active && !was_active {
+                    self.last_emitted_meters.clear();
                     self.poll_meters(now);
                     self.meter_deadline = Some(now + METER_POLL_INTERVAL);
                 }
@@ -564,9 +567,8 @@ impl AudioWorker {
 
     fn poll_meters(&mut self, now: Instant) {
         let mut invalidated = false;
-        let mut levels = Vec::with_capacity(self.sessions.len());
 
-        for (id, session) in &mut self.sessions {
+        for session in self.sessions.values_mut() {
             if session.state == SessionState::Expired {
                 continue;
             }
@@ -579,7 +581,6 @@ impl AudioWorker {
                 // A failed meter read doesn't mean the audio session ended.
                 Err(_) => None,
             };
-            levels.push((id.clone(), session.peak_db));
         }
 
         if invalidated {
@@ -587,7 +588,25 @@ impl AudioWorker {
             return;
         }
 
-        if self.meter_demand == MeterDemand::Active {
+        if self.meter_demand == MeterDemand::Active
+            && meter_snapshot_changed(
+                &self.last_emitted_meters,
+                self.sessions
+                    .iter()
+                    .filter(|(_, s)| s.state != SessionState::Expired)
+                    .map(|(id, s)| (id.as_str(), s.peak_db)),
+            )
+        {
+            self.last_emitted_meters.clear();
+            let mut levels = Vec::with_capacity(self.sessions.len());
+            for (id, session) in &self.sessions {
+                if session.state == SessionState::Expired {
+                    continue;
+                }
+                self.last_emitted_meters
+                    .insert(id.clone(), quantize_meter_db(session.peak_db));
+                levels.push((id.clone(), session.peak_db));
+            }
             let _ = self.event_tx.send(AudioEvent::MetersUpdated { levels });
         }
 
@@ -822,6 +841,7 @@ impl AudioWorker {
     }
 
     fn emit_sessions_changed(&mut self) {
+        self.last_emitted_meters.clear();
         let mut snapshots: Vec<AudioSessionSnapshot> = self
             .sessions
             .values()
@@ -979,15 +999,41 @@ fn summarize_volumes(sessions: &[TargetSessionVolume]) -> TargetVolume {
     }
 }
 
+fn quantize_meter_db(peak_db: Option<f64>) -> Option<i16> {
+    let db = peak_db.filter(|v| v.is_finite())?;
+    let rounded = db.clamp(SILENCE_FLOOR_DB, 0.0).round();
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "value is clamped to [SILENCE_FLOOR_DB, 0.0] and rounded"
+    )]
+    Some(rounded as i16)
+}
+
+fn meter_snapshot_changed<'a>(
+    last: &HashMap<String, Option<i16>>,
+    current: impl Iterator<Item = (&'a str, Option<f64>)>,
+) -> bool {
+    let mut count = 0usize;
+    for (id, db) in current {
+        count += 1;
+        if last.get(id) != Some(&quantize_meter_db(db)) {
+            return true;
+        }
+    }
+    count != last.len()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::time::{Duration, Instant};
 
     use deskduck_core::ProcessName;
 
     use super::{
         SILENCE_FLOOR_DB, SessionReadingInput, SessionState, build_target_signature,
-        build_trigger_readings, earliest_deadline,
+        build_trigger_readings, earliest_deadline, meter_snapshot_changed, quantize_meter_db,
     };
 
     #[test]
@@ -1106,6 +1152,48 @@ mod tests {
         assert_eq!(
             build_target_signature(&mut a),
             build_target_signature(&mut b)
+        );
+    }
+
+    #[test]
+    fn quantize_meter_db_clamps_and_normalizes_display_values() {
+        assert_eq!(quantize_meter_db(None), None);
+        assert_eq!(quantize_meter_db(Some(f64::NAN)), None);
+        assert_eq!(quantize_meter_db(Some(f64::NEG_INFINITY)), None);
+        assert_eq!(quantize_meter_db(Some(-90.0)), Some(-60));
+        assert_eq!(quantize_meter_db(Some(-0.2)), Some(0));
+        assert_eq!(quantize_meter_db(Some(-12.4)), Some(-12));
+        assert_eq!(quantize_meter_db(Some(-12.6)), Some(-13));
+    }
+
+    #[test]
+    fn meter_snapshot_changed_deduplicates_unchanged_quantized_levels() {
+        let mut last = HashMap::new();
+        let initial = [("s1", Some(-40.2)), ("s2", None)];
+        assert!(
+            meter_snapshot_changed(&last, initial.iter().copied()),
+            "first reading must trigger emission"
+        );
+        for (id, db) in initial {
+            last.insert(id.to_owned(), quantize_meter_db(db));
+        }
+
+        let same_rounded = [("s1", Some(-40.4)), ("s2", None)];
+        assert!(
+            !meter_snapshot_changed(&last, same_rounded.iter().copied()),
+            "identical quantized dB readings must not trigger emission"
+        );
+
+        let moved = [("s1", Some(-39.1)), ("s2", None)];
+        assert!(
+            meter_snapshot_changed(&last, moved.iter().copied()),
+            "1 dB change must trigger emission"
+        );
+
+        let fewer = [("s1", Some(-40.2))];
+        assert!(
+            meter_snapshot_changed(&last, fewer.iter().copied()),
+            "session count change must trigger emission"
         );
     }
 }

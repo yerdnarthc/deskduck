@@ -1,7 +1,7 @@
 //! Cached Win32 `.exe` icon extraction into RGBA `iced` image handles with
 //! strict RAII GDI cleanup (`DestroyIcon`, `DeleteObject`, `ReleaseDC`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
@@ -43,6 +43,15 @@ impl AppIconCache {
     pub(crate) fn get(&self, exe_path: &Path) -> Option<image::Handle> {
         let key = exe_path.to_string_lossy().to_ascii_lowercase();
         self.entries.get(&key).and_then(Clone::clone)
+    }
+
+    /// Prunes cached icons whose executable paths are no longer in `active`.
+    pub(crate) fn retain_paths<'a>(&mut self, active: impl IntoIterator<Item = &'a Path>) {
+        let keep: HashSet<String> = active
+            .into_iter()
+            .map(|p| p.to_string_lossy().to_ascii_lowercase())
+            .collect();
+        self.entries.retain(|key, _| keep.contains(key));
     }
 }
 
@@ -349,6 +358,28 @@ mod tests {
         assert!(
             after <= before + 2,
             "GDI handle count grew after 50 icon extractions: before={before}, after={after}"
+        );
+    }
+
+    #[test]
+    fn retain_paths_prunes_departed_entries_case_insensitively() {
+        let mut cache = AppIconCache::default();
+        cache
+            .entries
+            .insert("c:\\apps\\spotify.exe".to_owned(), None);
+        cache
+            .entries
+            .insert("c:\\apps\\discord.exe".to_owned(), None);
+
+        cache.retain_paths([Path::new("C:\\Apps\\SPOTIFY.EXE")]);
+
+        assert!(
+            cache.entries.contains_key("c:\\apps\\spotify.exe"),
+            "active path must be retained regardless of casing"
+        );
+        assert!(
+            !cache.entries.contains_key("c:\\apps\\discord.exe"),
+            "departed path must be evicted from icon cache"
         );
     }
 }

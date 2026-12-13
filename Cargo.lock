@@ -355,6 +355,7 @@ dependencies = [
  "crossbeam-channel",
  "deskduck-audio",
  "deskduck-core",
+ "futures-executor",
  "iced",
  "png",
  "thiserror 2.0.21",

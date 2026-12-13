@@ -142,6 +142,7 @@ pub(crate) struct DeskDuckApp {
     coordinator: Arc<ShutdownCoordinator>,
     icon_rgba: Arc<(Vec<u8>, u32, u32)>,
     logo_handle: image::Handle,
+    theme: Theme,
 }
 
 impl DeskDuckApp {
@@ -208,6 +209,7 @@ impl DeskDuckApp {
             coordinator: config.coordinator,
             icon_rgba,
             logo_handle,
+            theme: theme::gruvbox_theme(),
         };
 
         (app, tint_task)
@@ -221,12 +223,8 @@ impl DeskDuckApp {
         "DeskDuck".to_owned()
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "iced::daemon::theme requires fn(&State, window::Id) -> Theme"
-    )]
     pub(crate) fn theme(&self, _window: window::Id) -> Theme {
-        theme::gruvbox_theme()
+        self.theme.clone()
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
@@ -544,12 +542,8 @@ impl DeskDuckApp {
             } => {
                 self.device_name = device_name;
                 self.discovered_apps = discover_apps(&sessions);
-                for session in &sessions {
-                    if let Some(path) = session.exe_path.as_deref() {
-                        let _ = self.icon_cache.get_or_load(path);
-                    }
-                }
                 self.sessions = sessions;
+                self.sync_session_icons();
             }
             AudioEvent::MetersUpdated { levels } => {
                 apply_meter_updates(&mut self.sessions, &levels);
@@ -643,11 +637,24 @@ impl DeskDuckApp {
             let (id, open_task) = window::open(main_window_settings(&self.icon_rgba));
             self.main_window = Some(id);
             self.window_width = DEFAULT_WINDOW_WIDTH;
+            self.sync_session_icons();
             self.sync_meter_demand();
             open_task
                 .then(|opened_id| window::run(opened_id, tint_iced_window))
                 .discard()
                 .chain(self.snap_log_if_needed())
+        }
+    }
+
+    fn sync_session_icons(&mut self) {
+        self.icon_cache
+            .retain_paths(self.sessions.iter().filter_map(|s| s.exe_path.as_deref()));
+        if self.main_window.is_some() {
+            for session in &self.sessions {
+                if let Some(path) = session.exe_path.as_deref() {
+                    let _ = self.icon_cache.get_or_load(path);
+                }
+            }
         }
     }
 
