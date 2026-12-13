@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use crate::{AppSettings, ProcessName, TriggerMode};
 
 const RAMP_TICK_INTERVAL: Duration = Duration::from_millis(25);
-const HYSTERESIS_DB: f64 = 3.0;
 const TEST_HOLD_DURATION: Duration = Duration::from_millis(400);
 const RECONCILE_NORMAL_EPSILON: f32 = 0.005;
 const RECONCILE_DUCKED_EPSILON: f32 = 0.02;
@@ -474,7 +473,7 @@ impl DuckEngine {
                 .collect();
         }
 
-        let release_threshold = self.settings.threshold_db - HYSTERESIS_DB;
+        let release_threshold = self.settings.release_threshold_db();
         for r in &matching {
             if !r.is_active {
                 if self.level_latched.remove(&r.name) {

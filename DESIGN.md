@@ -212,37 +212,37 @@ components:
     rounded: "{rounded.pill}"
     height: 32px
     backgroundColor: "{colors.SURFACE_RAISED}"
-    width: 156px
+    width: 192px
     typography: "{typography.heading}"
   power-switch-hovered:
     rounded: "{rounded.pill}"
     height: 32px
     backgroundColor: "{colors.SURFACE_RAISED}"
-    width: 156px
+    width: 192px
     typography: "{typography.heading}"
   power-switch-on:
     rounded: "{rounded.pill}"
     height: 32px
     backgroundColor: "{colors.ACCENT}"
-    width: 156px
+    width: 192px
     typography: "{typography.heading}"
   power-switch-on-hovered:
     rounded: "{rounded.pill}"
     height: 32px
     backgroundColor: "{colors.ACCENT_HOVER}"
-    width: 156px
+    width: 192px
     typography: "{typography.heading}"
   power-switch-on-disabled:
     rounded: "{rounded.pill}"
     height: 32px
     backgroundColor: "{colors.SURFACE_RAISED}"
-    width: 156px
+    width: 192px
     typography: "{typography.heading}"
   power-switch-disabled:
     rounded: "{rounded.pill}"
     height: 32px
     backgroundColor: "{colors.BG_HARD}"
-    width: 156px
+    width: 192px
     typography: "{typography.heading}"
   trigger-box:
     rounded: "{rounded.small}"
@@ -296,7 +296,7 @@ components:
 
 **Creative North Star: "A Windows volume mixer"**
 
-DeskDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. The reason lines up under the state word. A single Ducking switch stays in the upper right on every tab, even when the controls scroll.
+DeskDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. The reason lines up under the state word. A single Auto ducking switch stays in the upper right on every tab, even when the controls scroll.
 
 Keep feedback quiet and precise. Current volume sits immediately beside Music app. The requested fraction sits beside Duck to. In the [ducked example](docs/screenshots/issue-22/ducked.png), those readings are 20% and 25% respectively. Keeping each number beside its label makes the difference clear.
 
@@ -367,9 +367,9 @@ Test Duck is available only for an applied music app with a confirmed session vo
 
 ### State and app selection
 
-The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with NORMAL, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Ducking on or Ducking off label share a fixed 156 px width. The track changes from `ACCENT` to `SURFACE_RAISED` when off. The device name wraps beneath DeskDuck on the left.
+The state dot and uppercase word work together. Pair `TEXT_PRIMARY` with READY, `BORDER_COLOR` with DISABLED and `ACCENT` with DUCKING, DUCKED, HOLDING and RELEASING. The 64 × 32 px switch and its clickable Auto ducking on or Auto ducking off label share a fixed 192 px width. A 1.5 px `ACCENT` focus outline surrounds both. READY with Waiting for a trigger means automation is on and the music is at normal volume. The track changes from `ACCENT` to `SURFACE_RAISED` when off. The device name wraps beneath DeskDuck on the left.
 
-The target field has a 1 px outline that changes from `BORDER_COLOR` to `TEXT_MUTED` on hover and `ACCENT` on focus. Enter applies the name. Escape closes the picker. Each trigger choice includes its 16 px checkbox, optional icon, label and clickable padding. The two detection modes use radio buttons. Audio level reveals its threshold in place.
+The target field has a 1 px outline that changes from `BORDER_COLOR` to `TEXT_MUTED` on hover and `ACCENT` on focus. Enter applies the name. Escape closes the picker. Each trigger choice includes its 16 px checkbox, optional icon, label and clickable padding. The two detection modes use radio buttons. Audio level pairs the threshold with its release condition. At -48 dB, show Releases below -51 dB. When the cutoff is at or below the meter floor, show Releases when inactive.
 
 ### Sliders and timing knobs
 
@@ -379,7 +379,7 @@ The [rotary knob](crates/deskduck-app/src/rotary_knob.rs) reserves 84 px above t
 
 ### Keyboard and session feedback
 
-Ctrl+Tab and Ctrl+Shift+Tab cycle through views. Tab and Shift+Tab move focus between the target field and timing knobs. Keep the focus outline visible after scrolling. In Sessions, distinguish a configured TRIGGER from a session marked DUCKING with both the role word and the highlighted row.
+Ctrl+Tab and Ctrl+Shift+Tab cycle through views. Tab and Shift+Tab reach Auto ducking on every tab. Space toggles the focused switch. Controls also includes the target field and timing knobs in that order. Keep the focus outline visible after scrolling. In Sessions, distinguish a configured TRIGGER from a session marked DUCKING with both the role word and the highlighted row.
 
 ## Do's and Don'ts
 

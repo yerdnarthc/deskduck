@@ -258,7 +258,7 @@ impl ControlsViewState<'_> {
 
     fn test_blocker(&self) -> Option<&'static str> {
         if !self.settings.enabled || self.duck_state == DuckState::Disabled {
-            return Some("Turn on ducking to test.");
+            return Some("Turn on Auto ducking to test.");
         }
         if self.editing_target() {
             return Some("Apply the app name to test.");
@@ -308,7 +308,13 @@ fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
 
     let blocker = state.test_blocker();
     let reason = match (state.reason.trim(), blocker) {
-        ("", hint) => text(hint.unwrap_or("Standing by")),
+        ("", hint) => text(
+            hint.unwrap_or(if state.settings.trigger_processes.is_empty() {
+                "Select a trigger app."
+            } else {
+                "Waiting for a trigger"
+            }),
+        ),
         ("manual test", _)
             if matches!(state.target_volume, TargetVolume::Measured(_))
                 && !state.editing_target() =>
@@ -510,6 +516,16 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
         .into()
 }
 
+fn release_hint(settings: &AppSettings) -> String {
+    let cutoff = settings.release_threshold_db();
+    // A level reading must be strictly below the cutoff to clear the trigger.
+    if cutoff <= deskduck_audio::SILENCE_FLOOR_DB {
+        "Releases when inactive".to_owned()
+    } else {
+        format!("Releases below {cutoff} dB")
+    }
+}
+
 fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
     let header = text("Trigger apps").font(FONT_UI_BOLD).size(TEXT_BASE);
     let activity_radio = radio(
@@ -547,12 +563,12 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
         let current_db = snap_threshold_db(state.settings.threshold_db.round() as i32);
         let threshold_label = row![
             text("Threshold:").size(TEXT_SM),
-            text(format!("{current_db} dB"))
+            text(format!("{} dB", state.settings.threshold_db))
                 .font(FONT_MONO_BOLD)
                 .size(TEXT_SM)
                 .style(theme::accent_text),
             Space::new().width(Length::Fill),
-            text("3 dB release hysteresis")
+            text(release_hint(state.settings))
                 .size(TEXT_XS)
                 .style(theme::muted_text),
         ]
@@ -668,7 +684,7 @@ mod tests {
             ..settings.clone()
         };
         view.settings = &disabled;
-        assert_eq!(view.test_blocker(), Some("Turn on ducking to test."));
+        assert_eq!(view.test_blocker(), Some("Turn on Auto ducking to test."));
     }
 
     #[test]
@@ -760,6 +776,23 @@ mod tests {
         assert!(!rows[0].selected, "chrome is not configured as a trigger");
         assert_eq!(rows[1].process_name.as_str(), "FL64");
         assert!(rows[1].selected, "FL64 is configured as a trigger");
+    }
+
+    #[test]
+    fn release_hint_respects_the_meter_floor_and_saved_threshold() {
+        for (threshold_db, hint) in [
+            (-48.0, "Releases below -51 dB"),
+            (-24.5, "Releases below -27.5 dB"),
+            (-54.0, "Releases below -57 dB"),
+            (-57.0, "Releases when inactive"),
+            (-60.0, "Releases when inactive"),
+        ] {
+            let settings = AppSettings {
+                threshold_db,
+                ..AppSettings::default()
+            };
+            assert_eq!(super::release_hint(&settings), hint);
+        }
     }
 
     #[test]

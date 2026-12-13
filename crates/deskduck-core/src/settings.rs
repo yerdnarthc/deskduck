@@ -107,6 +107,13 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// A latched audio-level trigger clears when its peak falls below this level.
+    #[must_use]
+    pub fn release_threshold_db(&self) -> f64 {
+        const HYSTERESIS_DB: f64 = 3.0;
+        self.threshold_db - HYSTERESIS_DB
+    }
+
     /// Clamps and normalizes all fields in place to match `v1.0.1-beta` invariants.
     pub fn normalize(&mut self) {
         let mut seen = HashSet::new();

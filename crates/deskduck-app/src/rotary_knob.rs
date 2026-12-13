@@ -1,6 +1,6 @@
 //! Rotary timing controls for Attack, Hold and Release.
 
-mod focus;
+use iced::advanced::widget::operation::Focusable;
 
 use deskduck_core::AppSettings;
 use iced::advanced::mouse::{Click, click};
@@ -65,7 +65,7 @@ pub(crate) fn knob(timing: Timing, ms: u32) -> Element<'static, Message> {
     .padding([SP_2, SP_1])
     .align_x(Alignment::Center)
     .width(Fill);
-    stack![labels, focus::canvas(caption, knob)].into()
+    stack![labels, crate::focus_canvas::canvas(Some(caption), knob)].into()
 }
 
 struct RotaryKnob {
@@ -125,6 +125,21 @@ impl State {
         } else {
             Action::request_redraw()
         })
+    }
+}
+
+impl Focusable for State {
+    fn is_focused(&self) -> bool {
+        self.focused
+    }
+
+    fn focus(&mut self) {
+        self.focused = true;
+    }
+
+    fn unfocus(&mut self) {
+        self.focused = false;
+        self.last_click = None;
     }
 }
 

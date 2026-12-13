@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-13T02:01:53.647Z",
+  "generatedAt": "2026-12-13T02:18:02.225Z",
   "title": "Design System: DeskDuck",
   "extensions": {
     "colorMeta": {
@@ -344,7 +344,7 @@
       "kind": "input",
       "refersTo": "power-switch",
       "description": "Toggle ducking from the fixed header on any tab.",
-      "html": "toggler(self.settings.enabled)\n    .label(if self.settings.enabled {\n        \"Ducking on\"\n    } else {\n        \"Ducking off\"\n    })\n    .font(FONT_UI_BOLD)\n    .text_size(TEXT_BASE)\n    // Reserve both label widths so toggling cannot shift the switch or reflow the device.\n    .width(156.0)\n    .size(32.0)\n    .spacing(SP_2)\n    .on_toggle(|_| Message::ToggleEnabled)\n    .style(theme::power_toggler)",
+      "html": "toggler(self.settings.enabled)\n    .label(if self.settings.enabled {\n        \"Auto ducking on\"\n    } else {\n        \"Auto ducking off\"\n    })\n    .font(FONT_UI_BOLD)\n    .text_size(TEXT_BASE)\n    // Reserve both label widths so toggling cannot shift the switch or reflow the device.\n    .width(192.0)\n    .size(32.0)\n    .spacing(SP_2)\n    .on_toggle(|_| Message::ToggleEnabled)\n    .style(theme::power_toggler)",
       "css": "pub(crate) fn power_toggler(_theme: &Theme, status: toggler::Status) -> toggler::Style {\n    let (background, foreground, border_color) = match status {\n        toggler::Status::Active { is_toggled: true } => (ACCENT, BG_HARD, ACCENT),\n        toggler::Status::Hovered { is_toggled: true } => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),\n        toggler::Status::Active { is_toggled: false } => (SURFACE_RAISED, TEXT_PRIMARY, TEXT_MUTED),\n        toggler::Status::Hovered { is_toggled: false } => (SURFACE_RAISED, TEXT_PRIMARY, ACCENT),\n        toggler::Status::Disabled { is_toggled: true } => {\n            (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR)\n        }\n        toggler::Status::Disabled { is_toggled: false } => (BG_HARD, TEXT_FAINT, SURFACE_RAISED),\n    };\n    toggler::Style {\n        background: Background::Color(background),\n        background_border_width: 1.0,\n        background_border_color: border_color,\n        foreground: Background::Color(foreground),\n        foreground_border_width: 0.0,\n        foreground_border_color: Color::TRANSPARENT,\n        border_radius: Some(Radius::new(999.0)),\n        padding_ratio: 0.12,\n        text_color: Some(TEXT_PRIMARY),\n    }\n}"
     },
     {
@@ -382,7 +382,7 @@
   ],
   "narrative": {
     "northStar": "A Windows volume mixer",
-    "overview": "DeskDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. The reason lines up under the state word. A single Ducking switch stays in the upper right on every tab, even when the controls scroll.\n\nKeep feedback quiet and precise. Current volume sits immediately beside Music app. The requested fraction sits beside Duck to. In the [ducked example](docs/screenshots/issue-22/ducked.png), those readings are 20% and 25% respectively. Keeping each number beside its label makes the difference clear.",
+    "overview": "DeskDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. The reason lines up under the state word. A single Auto ducking switch stays in the upper right on every tab, even when the controls scroll.\n\nKeep feedback quiet and precise. Current volume sits immediately beside Music app. The requested fraction sits beside Duck to. In the [ducked example](docs/screenshots/issue-22/ducked.png), those readings are 20% and 25% respectively. Keeping each number beside its label makes the difference clear.",
     "keyCharacteristics": [
       "Flat controls grouped by spacing and changes in tone.",
       "Visible state words paired with color.",

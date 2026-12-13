@@ -6,36 +6,31 @@ use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, renderer};
 use iced::widget::canvas::Canvas;
 use iced::{Element, Event, Fill, Length, Rectangle, Renderer, Size, Theme, mouse};
 
-use super::{Message, RotaryKnob, State};
+use crate::app::Message;
 
-impl Focusable for State {
-    fn is_focused(&self) -> bool {
-        self.focused
-    }
-
-    fn focus(&mut self) {
-        self.focused = true;
-    }
-
-    fn unfocus(&mut self) {
-        self.focused = false;
-        self.last_click = None;
-    }
-}
-
-pub(super) fn canvas(id: &'static str, knob: RotaryKnob) -> Element<'static, Message> {
+pub(crate) fn canvas<P: iced::widget::canvas::Program<Message> + 'static>(
+    id: Option<&'static str>,
+    program: P,
+) -> Element<'static, Message>
+where
+    P::State: Focusable,
+{
     Element::new(FocusableCanvas {
-        id: Id::new(id),
-        canvas: Canvas::new(knob).width(Fill).height(Fill),
+        id: id.map(Id::new),
+        canvas: Canvas::new(program).width(Fill).height(Fill),
     })
 }
 
-struct FocusableCanvas {
-    id: Id,
-    canvas: Canvas<RotaryKnob, Message>,
+struct FocusableCanvas<P: iced::widget::canvas::Program<Message>> {
+    id: Option<Id>,
+    canvas: Canvas<P, Message>,
 }
 
-impl Widget<Message, Theme, Renderer> for FocusableCanvas {
+impl<P: iced::widget::canvas::Program<Message>> Widget<Message, Theme, Renderer>
+    for FocusableCanvas<P>
+where
+    P::State: Focusable,
+{
     fn operate(
         &mut self,
         tree: &mut Tree,
@@ -44,9 +39,9 @@ impl Widget<Message, Theme, Renderer> for FocusableCanvas {
         operation: &mut dyn Operation,
     ) {
         operation.focusable(
-            Some(&self.id),
+            self.id.as_ref(),
             layout.bounds(),
-            tree.state.downcast_mut::<State>(),
+            tree.state.downcast_mut::<P::State>(),
         );
     }
 

@@ -374,24 +374,25 @@ impl DeskDuckApp {
         .width(Length::Fill);
         let power = toggler(self.settings.enabled)
             .label(if self.settings.enabled {
-                "Ducking on"
+                "Auto ducking on"
             } else {
-                "Ducking off"
+                "Auto ducking off"
             })
             .font(FONT_UI_BOLD)
             .text_size(TEXT_BASE)
             // Reserve both label widths so toggling cannot shift the switch or reflow the device.
-            .width(156.0)
+            .width(192.0)
             .size(32.0)
             .spacing(SP_2)
             .on_toggle(|_| Message::ToggleEnabled)
             .style(theme::power_toggler);
+        let power = crate::power_switch::focusable(power.into());
         let header_row = row![logo, identity, power]
             .spacing(SP_3)
             .align_y(Alignment::Center);
         container(header_row)
             .width(Length::Fill)
-            .padding([SP_2, SP_4])
+            .padding(iced::Padding::from([SP_1, SP_4]).right(SP_3))
             .style(theme::header_bar_container)
             .into()
     }

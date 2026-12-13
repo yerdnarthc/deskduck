@@ -14,15 +14,15 @@ const HELP_SECTIONS: &[(&str, &[&str])] = &[
         &[
             "1. Under Music app, choose Pick app or type a process name and press Enter.",
             "2. Select the trigger apps that should lower your music.",
-            "3. Use the Ducking switch at the top of any tab to turn ducking on. Choose Test Duck on Controls to preview the volume change.",
-            "Use Ctrl+Tab or Ctrl+Shift+Tab to switch tabs. On Controls, Tab and Shift+Tab move between the music app and timing knobs. Use the arrow keys to adjust a focused knob.",
+            "3. Use the Auto ducking switch at the top of any tab to turn ducking on. Choose Test Duck on Controls to preview the volume change.",
+            "Use Ctrl+Tab or Ctrl+Shift+Tab to switch tabs. Press Tab or Shift+Tab to focus Auto ducking, then Space to switch it on or off. On Controls, Tab also reaches the music app and timing knobs. Use the arrow keys to adjust a focused knob.",
         ],
     ),
     (
         "Detection modes",
         &[
             "Session activity: lowers your music whenever a checked trigger app has an ACTIVE Windows audio session, regardless of loudness. When the Sessions tab is closed, DeskDuck stops polling peak meters so idle CPU stays at 0%.",
-            "Audio level: lowers your music only while a checked trigger app exceeds your dBFS threshold (-60 dB to 0 dB, in 3 dB steps). Release happens 3 dB below the threshold so volume does not flicker near the cutoff. Watch the Level column in the Sessions tab to pick a threshold.",
+            "Audio level: lowers your music when a checked trigger app reaches your threshold (-60 dB to 0 dB, in 3 dB steps). At -48 dB, the trigger stays active until it falls below -51 dB. At -57 or -60 dB, the session must go inactive before the trigger clears. Watch the Level column in the Sessions tab to pick a threshold.",
         ],
     ),
     (
@@ -30,7 +30,7 @@ const HELP_SECTIONS: &[(&str, &[&str])] = &[
         &[
             "Duck to (1% to 100%): how low the music drops as a percentage of its normal volume. 25% is the default; 1% is nearly silent.",
             "Attack / Hold / Release: Attack sets how fast the music drops, Hold sets how long DeskDuck waits after triggers go quiet, and Release sets how fast the music comes back up.",
-            "Status: NORMAL (untouched), DUCKING / DUCKED (trigger active, music lowered), HOLDING / RELEASING (returning to normal), and DISABLED (master switch off).",
+            "Status: READY (music at normal volume), DUCKING / DUCKED (trigger active, music lowered), HOLDING / RELEASING (returning to normal), and DISABLED (master switch off).",
         ],
     ),
     (
@@ -45,7 +45,7 @@ const HELP_SECTIONS: &[(&str, &[&str])] = &[
         "System tray and window behavior",
         &[
             "Closing the window hides DeskDuck to the system tray and destroys the window surface to keep memory low.",
-            "Double-click the tray icon, or launch DeskDuck again, to bring the window back. Right-click the tray icon to toggle Enabled, run Test Duck, open Sessions, Log, or Help directly, or exit DeskDuck.",
+            "Double-click the tray icon, or launch DeskDuck again, to bring the window back. Right-click the tray icon to toggle Auto ducking, run Test Duck, open Sessions, Log, or Help directly, or exit DeskDuck.",
         ],
     ),
     (
