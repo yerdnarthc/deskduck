@@ -7,6 +7,7 @@ colors:
   SURFACE: "#3C3836"
   SURFACE_RAISED: "#504945"
   BORDER_COLOR: "#665C54"
+  CONTROL_EDGE: "#827467"
   TEXT_PRIMARY: "#EBDBB2"
   TEXT_MUTED: "#A89984"
   TEXT_FAINT: "#928374"
@@ -314,8 +315,9 @@ The [Gruvbox Dark theme](crates/deskduck-app/src/theme.rs) defines the palette. 
 | --- | --- |
 | `BG_BASE` | Window body and unchecked boxes |
 | `BG_HARD` | Header, tab strip, input and app lists, plus text on selected tabs |
-| `SURFACE`, `SURFACE_RAISED` | Secondary button press and rest respectively. The latter also draws rules and unfilled slider tracks. |
-| `BORDER_COLOR` | Resting outlines, inactive knob track and disabled state dot |
+| `SURFACE`, `SURFACE_RAISED` | Secondary button press and rest respectively. The latter also draws rules. |
+| `BORDER_COLOR` | Resting button and input outlines, inactive knob track and disabled state dot |
+| `CONTROL_EDGE` | Unchecked checkbox outlines at rest and unfilled slider tracks. Keep at least 3:1 contrast against both `BG_HARD` and `BG_BASE`. |
 | `TEXT_PRIMARY` | Main copy, normal state dot and knob pointer |
 | `TEXT_MUTED`, `TEXT_FAINT` | Supporting labels and inactive tabs use the former. Placeholder text and dial ticks use the latter. |
 | `ACCENT` | Selected tab, Test Duck, checked controls, focus, volume values and active dial arc. Also the iced warning color. |

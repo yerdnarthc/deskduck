@@ -56,6 +56,7 @@ pub(crate) const BG_BASE: Color = iced::color!(0x0028_2828);
 pub(crate) const SURFACE: Color = iced::color!(0x003C_3836);
 pub(crate) const SURFACE_RAISED: Color = iced::color!(0x0050_4945);
 pub(crate) const BORDER_COLOR: Color = iced::color!(0x0066_5C54);
+pub(crate) const CONTROL_EDGE: Color = iced::color!(0x0082_7467);
 pub(crate) const TEXT_PRIMARY: Color = iced::color!(0x00EB_DBB2);
 pub(crate) const TEXT_MUTED: Color = iced::color!(0x00A8_9984);
 pub(crate) const TEXT_FAINT: Color = iced::color!(0x0092_8374);
@@ -351,7 +352,7 @@ pub(crate) fn app_checkbox(_theme: &Theme, status: checkbox::Status) -> checkbox
             (ACCENT_HOVER, BG_HARD, ACCENT_HOVER, TEXT_PRIMARY)
         }
         checkbox::Status::Active { is_checked: false } => {
-            (BG_BASE, TEXT_PRIMARY, BORDER_COLOR, TEXT_PRIMARY)
+            (BG_BASE, TEXT_PRIMARY, CONTROL_EDGE, TEXT_PRIMARY)
         }
         checkbox::Status::Hovered { is_checked: false } => {
             (SURFACE_RAISED, TEXT_PRIMARY, ACCENT, TEXT_PRIMARY)
@@ -403,7 +404,7 @@ pub(crate) fn app_slider(_theme: &Theme, status: slider::Status) -> slider::Styl
         rail: slider::Rail {
             backgrounds: (
                 Background::Color(fill_color),
-                Background::Color(SURFACE_RAISED),
+                Background::Color(CONTROL_EDGE),
             ),
             width: 4.0,
             border: Border {
@@ -463,13 +464,44 @@ pub(crate) fn app_scrollable(theme: &Theme, status: scrollable::Status) -> scrol
 
 #[cfg(test)]
 mod tests {
-    use iced::widget::{button, scrollable};
+    use iced::Background;
+    use iced::widget::{button, checkbox, scrollable, slider};
 
     use super::{
         SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, dropdown_row_button,
         gruvbox_theme, header_bar_container, list_box_container, primary_button, secondary_button,
         session_row_container, status_dot_style, tab_button,
     };
+
+    #[test]
+    fn unchecked_boxes_and_unfilled_tracks_keep_three_to_one_contrast() {
+        let theme = gruvbox_theme();
+        for status in [
+            checkbox::Status::Active { is_checked: false },
+            checkbox::Status::Hovered { is_checked: false },
+        ] {
+            let style = super::app_checkbox(&theme, status);
+            let Background::Color(interior) = style.background else {
+                panic!("expected a solid checkbox background");
+            };
+            for surface in [super::BG_HARD, super::BG_BASE, interior] {
+                let ratio = style.border.color.relative_contrast(surface);
+                assert!(ratio >= 3.0, "checkbox {status:?} on {surface:?}: {ratio}");
+            }
+        }
+        for status in [
+            slider::Status::Active,
+            slider::Status::Hovered,
+            slider::Status::Dragged,
+        ] {
+            let rail = super::app_slider(&theme, status).rail;
+            let Background::Color(track) = rail.backgrounds.1 else {
+                panic!("expected a solid slider track");
+            };
+            let ratio = track.relative_contrast(super::BG_BASE);
+            assert!(ratio >= 3.0, "slider {status:?}: {ratio}");
+        }
+    }
 
     #[test]
     fn all_styles_keep_transparent_shadows() {
