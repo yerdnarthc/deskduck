@@ -54,6 +54,7 @@ Stop pausing Spotify or digging into the Windows Volume Mixer every time you pre
       </ul>
     </li>
     <li><a href="#contributing">Contributing</a></li>
+    <li><a href="#code-signing--privacy">Code Signing &amp; Privacy</a></li>
     <li><a href="#license">License</a></li>
     <li><a href="#acknowledgments">Acknowledgments</a></li>
   </ol>
@@ -66,7 +67,7 @@ https://github.com/user-attachments/assets/dd12a926-7ee6-45a8-8646-e4beb4b93c30
 ## Features
 
 - 🎵 **Only your music gets quiet.** DeskDuck touches your music app's Windows audio session and nothing else. Your DAW, game engine, call audio, and master volume stay right where you left them.
-- 🦀 **Written in Rust, built to live in your tray.** One portable ~4 MiB `.exe` with no installer and no `.NET` runtime. Close it to the tray and it sits at ~1.2 MiB of RAM and 0% CPU, then pops back open in ~33 ms. You can leave it running all day and forget it is there.
+- 🦀 **Written in Rust, built to live in your tray.** Install with the Windows Setup Wizard or run the standalone ~4 MiB portable `.exe` — no `.NET` runtime required. Close it to the tray and it sits at ~1.2 MiB of RAM and 0% CPU, then pops back open in ~33 ms. You can leave it running all day and forget it is there.
 - 🎚️ **Trigger on activity or actual loudness.** Use Session activity to duck the moment a trigger app opens an audio stream, or switch to Audio level with a dBFS threshold so silent background streams never hold your music down.
 - 🎛️ **Shape the fade to fit your workflow.** Dial in Attack, Hold, and Release with live rotary knobs, then click Test Duck to hear the exact drop and return before you get back to work.
 - 🛡️ **Your volume always comes back.** DeskDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or DeskDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
@@ -109,14 +110,17 @@ https://github.com/user-attachments/assets/dd12a926-7ee6-45a8-8646-e4beb4b93c30
 
 ### Download
 
-Grab the standalone `DeskDuck.exe` from the [latest release](https://github.com/yerdnarthc/deskduck/releases) (Windows x64, no installer or `.NET` runtime required).
+Download DeskDuck for Windows x64 from the [latest release](https://github.com/yerdnarthc/deskduck/releases) (see [Code Signing Policy](docs/CODE_SIGNING.md) for signing, checksums, and privacy details):
+
+- **Windows Setup Wizard (Recommended):** `DeskDuck-<version>-Setup.exe` — installs per-user by default under `%LocalAppData%\Programs\DeskDuck\` without UAC (optional All Users mode), adds a Start Menu shortcut, and offers optional Desktop shortcut, Start with Windows, and Launch on finish. Upgrades close a running tray instance cleanly and preserve `%APPDATA%\DeskDuck\settings.json`. Uninstall cleanly via Windows Add/Remove Programs (settings are kept unless you opt in to delete them).
+- **Standalone Portable Binary:** `DeskDuck-<version>-portable.exe` — single `.exe` with no installer or `.NET` runtime required.
 
 ### Setup
 
-1. Run `DeskDuck.exe`, choose your Music app (for example, `Spotify`) on Controls, and click Apply.
+1. Install with `DeskDuck-<version>-Setup.exe` (or run `DeskDuck-<version>-portable.exe`), choose your Music app (for example, `Spotify`) on Controls, and click Apply.
 2. Play sound in the apps that should interrupt your music and check them under Trigger apps.
 3. Turn Auto ducking on at the top of the window and click Test Duck to preview the fade. At 25%, a music session at 80% drops to 20% and returns to 80%.
-4. Close the window to keep monitoring in the system tray. Double-click the tray icon or run `DeskDuck.exe` again to reopen the same instance.
+4. Close the window to keep monitoring in the system tray. Double-click the tray icon or launch DeskDuck again to reopen the same instance.
 
 > **Upgrading from v1.0.1-beta (C# / .NET 10)?**
 > Exit v1 before starting v2. DeskDuck v2 reads your existing `%APPDATA%\DeskDuck\settings.json` automatically. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/deskduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/deskduck/tree/legacy/csharp-v1) branch.
@@ -210,6 +214,14 @@ Contributions are welcome. Check the [open issues](https://github.com/yerdnarthc
 3. Make your changes and run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`
 4. Commit your changes using Conventional Commits
 5. Open a Pull Request
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Code Signing & Privacy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+DeskDuck runs locally on Windows with zero telemetry, analytics, or crash reporting. See [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md) for our full code signing policy, build integrity details, team roles, and privacy policy.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
