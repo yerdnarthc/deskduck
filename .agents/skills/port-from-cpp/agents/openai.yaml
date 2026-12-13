@@ -1,3 +1,0 @@
-interface:
-  display_name: "Port from C++"
-  short_description: "C++-to-Rust mapping — RAII, smart pointers, templates, and the cxx bridge"

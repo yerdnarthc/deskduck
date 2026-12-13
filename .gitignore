@@ -13,5 +13,11 @@ TestResults/
 *.nupkg
 *.snupkg
 
-# Local agent config
-.agents/mcp_config.json
+# Local agent tooling & skills
+.agents/
+.serena/
+.impeccable/
+skills-lock.json
+
+# Local demo recordings
+docs/demo/*.mp4

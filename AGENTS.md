@@ -13,11 +13,11 @@ For a small, local edit such as a typo, read the affected text and check the dif
 
 ## UI work
 
-For UI design, implementation, critique, audits and polish, use [Impeccable](.agents/skills/impeccable/SKILL.md) with [iced-design](.agents/skills/iced-design/SKILL.md). Follow the [iced integration guide](.agents/skills/iced-design/reference/impeccable.md) for native widgets and command overrides.
+For UI design, implementation, critique, audits and polish, use Impeccable with iced-design (when installed locally under `.agents/skills/`), following its iced integration guide for native widgets and command overrides.
 
 - Read [PRODUCT.md](PRODUCT.md) for user priorities and [DESIGN.md](DESIGN.md) for the existing visual system. Use Impeccable's Operate mode for app controls.
 - Follow [Rust posture](docs/agents/rust.md) for rendering and manual Windows release checks. Skip web hooks, detectors, browser previews and `iced-remote` setup.
-- When the design system changes, refresh `DESIGN.md` and [its companion file](.impeccable/design.json) together using the [iced documentation guide](.agents/skills/iced-design/reference/impeccable-design-md.md).
+- When the design system changes, refresh `DESIGN.md` (and local `.impeccable/design.json` if present) together.
 
 ## Choose a tool
 
@@ -31,5 +31,5 @@ If a tool is unavailable, use local search, source files and Cargo where possibl
 ## Finish a change
 
 - Check the requested behavior and review the diff. For Rust changes, run the [workspace checks](docs/agents/rust.md#verification-commands). Verify UI changes manually on Windows.
-- For docs, check affected links and commands. When a durable project rule changes, follow [memory maintenance](.serena/memories/memory_maintenance.md) and include affected notes in the same change.
+- For docs, check affected links and commands. When a durable project rule changes, update local `.serena/memories/` notes if present.
 - Report what passed, what failed and anything left unverified.

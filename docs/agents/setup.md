@@ -27,7 +27,7 @@ Use `Get-Command` to find existing binaries before installing anything. Register
 
 For Codegraph, run `codegraph init --local-only` once in a fresh checkout. Use `codegraph sync` to refresh an existing index and `codegraph status` to inspect it.
 
-Serena uses rust-analyzer directly. The tracked project configuration and [memories](../../.serena/memories/core.md) travel with the clone. If Serena reports missing onboarding, check the active checkout and memory files before creating any notes.
+Serena uses rust-analyzer directly. Local Serena project configuration and memories live under `.serena/` (gitignored). If Serena reports missing onboarding, check the local `.serena/memories/` files before creating new notes.
 
 ## Remote MCP servers
 
