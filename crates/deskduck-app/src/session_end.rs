@@ -14,6 +14,9 @@ use crossbeam_channel::bounded;
 use thiserror::Error;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Recovery::{
+    RESTART_NO_CRASH, RESTART_NO_HANG, RegisterApplicationRestart,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA, GetMessageW,
     GetWindowLongPtrW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SetWindowLongPtrW,
@@ -23,6 +26,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, PCWSTR};
 
 static CLASS_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Registers the process with Windows Restart Manager so installers and OS updates
+/// that close `DeskDuck` cleanly can relaunch it automatically.
+pub(crate) fn register_application_restart() -> windows::core::Result<()> {
+    // SAFETY: Passing `PCWSTR::null()` registers a restart with no extra command-line
+    // arguments; `RESTART_NO_CRASH | RESTART_NO_HANG` limits restarts to update/reboot
+    // flows rather than crash or hang recovery.
+    unsafe { RegisterApplicationRestart(PCWSTR::null(), RESTART_NO_CRASH | RESTART_NO_HANG) }
+}
 
 /// Errors returned while spawning [`SessionEndWatcher`].
 #[derive(Debug, Error)]
@@ -275,7 +287,15 @@ mod tests {
         SendMessageW, WM_ENDSESSION, WM_QUERYENDSESSION,
     };
 
-    use super::SessionEndWatcher;
+    use super::{SessionEndWatcher, register_application_restart};
+
+    #[test]
+    fn registers_with_windows_restart_manager() {
+        assert!(
+            register_application_restart().is_ok(),
+            "RegisterApplicationRestart should succeed for a normal desktop process"
+        );
+    }
 
     #[test]
     fn handles_query_and_end_session_messages() {

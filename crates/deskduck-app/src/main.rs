@@ -90,6 +90,8 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
 
+    let _ = session_end::register_application_restart();
+
     TrayIconEvent::set_event_handler(Some({
         let tx = daemon_tx.clone();
         move |event| {
