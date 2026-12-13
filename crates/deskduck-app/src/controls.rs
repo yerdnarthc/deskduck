@@ -307,7 +307,7 @@ impl ControlsViewState<'_> {
             },
             DuckState::Holding => "Waiting to restore volume".to_owned(),
             DuckState::Releasing => "Restoring volume".to_owned(),
-            DuckState::Normal if self.settings.trigger_processes.is_empty() => {
+            DuckState::Normal if self.settings.configured_trigger_apps().next().is_none() => {
                 "Select a trigger app".to_owned()
             }
             DuckState::Normal => "Waiting for a trigger".to_owned(),
@@ -735,6 +735,27 @@ mod tests {
         assert_eq!(view.status_hint(), "Restoring volume");
         view.reason = "manual test";
         assert_eq!(view.status_hint(), "Test in progress");
+
+        let music_only = AppSettings {
+            trigger_processes: vec![
+                ProcessName::new(settings.target_process_name.as_str().to_ascii_lowercase())
+                    .expect("valid"),
+            ],
+            ..settings.clone()
+        };
+        view.settings = &music_only;
+        view.duck_state = DuckState::Normal;
+        view.reason = "";
+        assert_eq!(view.status_hint(), "Select a trigger app");
+        let with_trigger = AppSettings {
+            trigger_processes: vec![
+                music_only.target_process_name.clone(),
+                ProcessName::new("Call").expect("valid"),
+            ],
+            ..settings.clone()
+        };
+        view.settings = &with_trigger;
+        assert_eq!(view.status_hint(), "Waiting for a trigger");
     }
 
     #[test]

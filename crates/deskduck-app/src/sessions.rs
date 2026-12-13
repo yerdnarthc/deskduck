@@ -398,7 +398,7 @@ fn playback_feedback(state: &SessionsViewState<'_>) -> PlaybackFeedback {
             .to_owned()
         }
         DuckState::Normal if volume.is_none() => "Check audio output".to_owned(),
-        DuckState::Normal if settings.trigger_processes.is_empty() => {
+        DuckState::Normal if settings.configured_trigger_apps().next().is_none() => {
             "Choose trigger apps".to_owned()
         }
         DuckState::Normal => "Waiting for a trigger".to_owned(),
@@ -418,9 +418,8 @@ fn missing_triggers<'a, 's>(
         .filter_map(|(name, state)| (state != SessionState::Expired).then_some(name))
         .collect();
     settings
-        .trigger_processes
-        .iter()
-        .filter(|name| *name != &settings.target_process_name && !present.contains(*name))
+        .configured_trigger_apps()
+        .filter(|name| !present.contains(*name))
         .map(ProcessName::as_str)
         .collect()
 }
@@ -488,7 +487,7 @@ fn view_feedback<'a>(
     .width(Length::Fill);
     let summary = row![playback, detection_rule(settings)].spacing(SP_4);
     let mut caption = column![summary].spacing(SP_2);
-    if !missing.is_empty() || settings.trigger_processes.is_empty() {
+    if !missing.is_empty() || settings.configured_trigger_apps().next().is_none() {
         let mut hint = row![].spacing(SP_2).align_y(Alignment::Center);
         if !missing.is_empty() {
             let names = missing.join(", ");
@@ -845,6 +844,38 @@ mod tests {
         let idle = HashSet::new();
         state.active_triggers = &idle;
         assert_eq!(playback_feedback(&state).reduction, Reduction::None);
+    }
+
+    #[test]
+    fn sessions_ask_for_triggers_when_only_the_music_app_is_configured() {
+        use super::{
+            AppIconCache, DuckState, SessionLayout, SessionsViewState, TargetVolume,
+            playback_feedback,
+        };
+        let music_only = AppSettings {
+            enabled: true,
+            target_process_name: proc_name("Music"),
+            trigger_processes: vec![proc_name("music")],
+            ..AppSettings::default()
+        };
+        let with_trigger = AppSettings {
+            trigger_processes: vec![proc_name("music"), proc_name("Call")],
+            ..music_only.clone()
+        };
+        let mut state = SessionsViewState {
+            settings: &music_only,
+            layout: SessionLayout::Standard,
+            sessions: &[],
+            session_volumes: &[],
+            target_volume: TargetVolume::Measured(0.8),
+            duck_state: DuckState::Normal,
+            reason: "",
+            active_triggers: &HashSet::new(),
+            icon_cache: &AppIconCache::default(),
+        };
+        assert_eq!(playback_feedback(&state).status, "Choose trigger apps");
+        state.settings = &with_trigger;
+        assert_eq!(playback_feedback(&state).status, "Waiting for a trigger");
     }
 
     #[test]
