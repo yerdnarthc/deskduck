@@ -31,7 +31,9 @@ use crate::log_view::{
     LogViewState, MAX_LOG_LINES, format_log_entry, local_time_hms, push_log_line, view_log,
 };
 use crate::rotary_knob::Timing;
-use crate::sessions::{SessionLayout, SessionsViewState, apply_meter_updates, view_sessions};
+use crate::sessions::{
+    SessionLayout, SessionScroll, SessionsViewState, apply_meter_updates, view_sessions,
+};
 use crate::shutdown::ShutdownCoordinator;
 use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TabHighlight};
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
@@ -60,6 +62,7 @@ pub(crate) enum Message {
     WindowClosed(window::Id),
     WindowResized(window::Id, Size),
     ToggleSessionDetails,
+    ScrollSessions(SessionScroll),
     SelectTab(Tab),
     ToggleEnabled,
     TestDuck,
@@ -210,6 +213,7 @@ impl DeskDuckApp {
         match message {
             Message::WindowCloseRequested(id) => self.handle_window_close_requested(id),
             Message::WindowResized(id, size) => self.handle_window_resize(id, size),
+            Message::ScrollSessions(scroll) => scroll.task(),
             Message::ToggleSessionDetails => {
                 self.session_details = !self.session_details;
                 Task::none()
@@ -693,6 +697,9 @@ fn handle_keyboard_event((active, event): (Tab, keyboard::Event)) -> Option<Mess
         }
         Key::Named(Named::Escape) => Some(Message::CloseOverlays),
         Key::Named(Named::Tab) => Some(tab_action(active, modifiers)),
+        Key::Named(named) if active == Tab::Sessions && modifiers.is_empty() => {
+            SessionScroll::from_key(named).map(Message::ScrollSessions)
+        }
         _ => None,
     }
 }

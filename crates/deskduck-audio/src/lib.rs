@@ -64,7 +64,8 @@ pub struct AudioSessionSnapshot {
     pub display_name: String,
     pub exe_path: Option<PathBuf>,
     pub state: SessionState,
-    pub peak_db: f64,
+    /// None until the first valid reading, or while the meter is unavailable.
+    pub peak_db: Option<f64>,
     pub is_system_sounds: bool,
 }
 
@@ -125,7 +126,7 @@ pub enum AudioEvent {
         sessions: Vec<AudioSessionSnapshot>,
     },
     /// Fresh 100 ms peak meter readings `(session_id, peak_db)` when [`MeterDemand::Active`].
-    MetersUpdated { levels: Vec<(String, f64)> },
+    MetersUpdated { levels: Vec<(String, Option<f64>)> },
     /// `DuckEngine` requested that updated settings be persisted to disk.
     PersistSettings(AppSettings),
     /// Human-readable diagnostic log line.

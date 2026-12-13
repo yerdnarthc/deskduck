@@ -250,18 +250,19 @@ fn print_event(event: AudioEvent, session_names: &mut HashMap<String, String>) {
             for s in &sessions {
                 session_names.insert(s.session_id.clone(), s.process_name.as_str().to_owned());
                 println!(
-                    "  - {:<20} pid={:<6} state={:<8} peak={:>5.1} dB",
+                    "  - {:<20} pid={:<6} state={:<8} peak={}",
                     s.process_name.as_str(),
                     s.pid,
                     s.state,
                     s.peak_db
+                        .map_or_else(|| "Unavailable".to_owned(), |db| format!("{db:.1} dB"))
                 );
             }
         }
         AudioEvent::MetersUpdated { levels } => {
             let summary: Vec<String> = levels
                 .iter()
-                .filter(|(_, db)| *db > -59.5)
+                .filter_map(|(id, db)| db.filter(|value| *value > -59.5).map(|value| (id, value)))
                 .map(|(id, db)| {
                     let label = session_names.get(id).map_or_else(
                         || id.rsplit('\\').next().unwrap_or(id.as_str()),

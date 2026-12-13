@@ -43,7 +43,7 @@ struct TrackedSession {
     display_name: String,
     exe_path: Option<PathBuf>,
     state: SessionState,
-    peak_db: f64,
+    peak_db: Option<f64>,
     control: IAudioSessionControl2,
     events: IAudioSessionEvents,
     volume: ISimpleAudioVolume,
@@ -51,6 +51,15 @@ struct TrackedSession {
 }
 
 impl TrackedSession {
+    fn read_peak(&self) -> windows::core::Result<Option<f64>> {
+        let Some(meter) = &self.meter else {
+            return Ok(None);
+        };
+        // SAFETY: the worker owns this cached meter on its MTA thread.
+        let peak = unsafe { meter.GetPeakValue() }?;
+        Ok((peak.is_finite() && peak >= 0.0).then(|| peak_to_db(peak)))
+    }
+
     fn read_volume(&self) -> windows::core::Result<f32> {
         // SAFETY: the worker owns this cached ISimpleAudioVolume on its MTA thread.
         unsafe { self.volume.GetMasterVolume() }
@@ -432,14 +441,7 @@ impl AudioWorker {
             if session.state == SessionState::Expired {
                 continue;
             }
-            let Some(meter) = session.meter.as_ref() else {
-                session.peak_db = SILENCE_FLOOR_DB;
-                continue;
-            };
-            // SAFETY: `meter` is a valid cached `IAudioMeterInformation`.
-            if let Ok(peak) = unsafe { meter.GetPeakValue() } {
-                session.peak_db = peak_to_db(peak);
-            }
+            session.peak_db = session.read_peak().ok().flatten();
         }
     }
 
@@ -539,7 +541,7 @@ impl AudioWorker {
             display_name,
             exe_path: meta.exe_path,
             state,
-            peak_db: SILENCE_FLOOR_DB,
+            peak_db: None,
             control,
             events,
             volume,
@@ -554,7 +556,6 @@ impl AudioWorker {
     }
 
     fn poll_meters(&mut self, now: Instant) {
-        let mut dead_ids = Vec::new();
         let mut invalidated = false;
         let mut levels = Vec::with_capacity(self.sessions.len());
 
@@ -562,39 +563,21 @@ impl AudioWorker {
             if session.state == SessionState::Expired {
                 continue;
             }
-            let Some(meter) = session.meter.as_ref() else {
-                session.peak_db = SILENCE_FLOOR_DB;
-                levels.push((id.clone(), SILENCE_FLOOR_DB));
-                continue;
-            };
-            // SAFETY: `meter` is a valid cached `IAudioMeterInformation`.
-            match unsafe { meter.GetPeakValue() } {
-                Ok(peak) => {
-                    let db = peak_to_db(peak);
-                    session.peak_db = db;
-                    levels.push((id.clone(), db));
-                }
+            session.peak_db = match session.read_peak() {
+                Ok(db) => db,
                 Err(err) if is_device_invalidated(&err) => {
                     invalidated = true;
                     break;
                 }
-                Err(_) => {
-                    dead_ids.push(id.clone());
-                }
-            }
+                // A failed meter read doesn't mean the audio session ended.
+                Err(_) => None,
+            };
+            levels.push((id.clone(), session.peak_db));
         }
 
         if invalidated {
             self.reinitialize_endpoint(now);
             return;
-        }
-
-        if !dead_ids.is_empty() {
-            for id in dead_ids {
-                self.evict_session(&id);
-            }
-            self.observe_target_volume();
-            self.emit_sessions_changed();
         }
 
         if self.meter_demand == MeterDemand::Active {
@@ -628,7 +611,12 @@ impl AudioWorker {
                 peak_db: s.peak_db,
             })
             .collect();
-        build_trigger_readings(&inputs, &self.engine.settings().target_process_name)
+        let settings = self.engine.settings();
+        build_trigger_readings(
+            &inputs,
+            &settings.target_process_name,
+            settings.trigger_mode,
+        )
     }
 
     fn build_target_state(&mut self) -> TargetState {
@@ -881,26 +869,34 @@ pub(crate) fn earliest_deadline(
 pub(crate) struct SessionReadingInput<'a> {
     pub process_name: &'a ProcessName,
     pub state: SessionState,
-    pub peak_db: f64,
+    pub peak_db: Option<f64>,
 }
 
 /// Aggregates per-session readings into one [`TriggerReading`] per process (excluding `target`).
 pub(crate) fn build_trigger_readings(
     sessions: &[SessionReadingInput<'_>],
     target: &ProcessName,
+    mode: TriggerMode,
 ) -> Vec<TriggerReading> {
     let mut grouped: HashMap<&ProcessName, (bool, f64)> = HashMap::new();
     for session in sessions {
         if session.state == SessionState::Expired || session.process_name == target {
             continue;
         }
+        // Missing readings must never trigger at the silence floor. Activity
+        // mode uses the session state independently of the meter.
+        let peak_db = match session.peak_db {
+            Some(db) => db,
+            None if mode == TriggerMode::Activity => SILENCE_FLOOR_DB,
+            None => continue,
+        };
         let entry = grouped
             .entry(session.process_name)
             .or_insert((false, SILENCE_FLOOR_DB));
         if session.state == SessionState::Active {
             entry.0 = true;
-            if session.peak_db > entry.1 {
-                entry.1 = session.peak_db;
+            if peak_db > entry.1 {
+                entry.1 = peak_db;
             }
         }
     }
@@ -962,6 +958,27 @@ mod tests {
     }
 
     #[test]
+    fn missing_meter_cannot_trigger_at_the_floor_but_activity_still_counts() {
+        use super::TriggerMode;
+        let target = ProcessName::new("Music").expect("valid");
+        let trigger = ProcessName::new("Call").expect("valid");
+        let mut sessions = [SessionReadingInput {
+            process_name: &trigger,
+            state: SessionState::Active,
+            peak_db: None,
+        }];
+        assert_eq!(
+            build_trigger_readings(&sessions, &target, TriggerMode::Level).len(),
+            0
+        );
+        assert!(build_trigger_readings(&sessions, &target, TriggerMode::Activity)[0].is_active);
+        sessions[0].peak_db = Some(SILENCE_FLOOR_DB);
+        let readings = build_trigger_readings(&sessions, &target, TriggerMode::Level);
+        assert!(readings[0].is_active);
+        assert!((readings[0].peak_db - SILENCE_FLOOR_DB).abs() < f64::EPSILON);
+    }
+
+    #[test]
     fn build_trigger_readings_excludes_target_and_aggregates_sessions() {
         let spotify = ProcessName::new("Spotify").expect("valid");
         let discord = ProcessName::new("Discord").expect("valid");
@@ -971,31 +988,31 @@ mod tests {
             SessionReadingInput {
                 process_name: &spotify,
                 state: SessionState::Active,
-                peak_db: -5.0,
+                peak_db: Some(-5.0),
             },
             SessionReadingInput {
                 process_name: &discord,
                 state: SessionState::Inactive,
-                peak_db: -10.0,
+                peak_db: Some(-10.0),
             },
             SessionReadingInput {
                 process_name: &discord,
                 state: SessionState::Active,
-                peak_db: -18.0,
+                peak_db: Some(-18.0),
             },
             SessionReadingInput {
                 process_name: &discord,
                 state: SessionState::Active,
-                peak_db: -12.0,
+                peak_db: Some(-12.0),
             },
             SessionReadingInput {
                 process_name: &chrome,
                 state: SessionState::Inactive,
-                peak_db: -20.0,
+                peak_db: Some(-20.0),
             },
         ];
 
-        let readings = build_trigger_readings(&inputs, &spotify);
+        let readings = build_trigger_readings(&inputs, &spotify, super::TriggerMode::Level);
         assert_eq!(readings.len(), 2);
 
         let discord_reading = readings

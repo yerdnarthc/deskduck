@@ -7,6 +7,11 @@ use std::path::Path;
 
 use deskduck_audio::{AudioSessionSnapshot, SILENCE_FLOOR_DB, SessionState, TargetVolume};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
+use iced::advanced::widget::{
+    self, Operation,
+    operation::scrollable::{AbsoluteOffset, RelativeOffset, Scrollable},
+};
+use iced::keyboard::key::Named;
 use iced::widget::{Space, button, column, container, image, row, rule, scrollable, text};
 use iced::{Alignment, Element, Length};
 
@@ -19,6 +24,65 @@ use crate::theme::{
     TEXT_BASE, TEXT_SM, TEXT_XS,
 };
 use crate::tray::Tab;
+
+const SESSION_LIST: &str = "session-list";
+
+/// Page by the actual list viewport, leaving one row of context.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum SessionScroll {
+    First,
+    Last,
+    Previous,
+    Next,
+}
+
+impl SessionScroll {
+    pub(crate) fn from_key(key: Named) -> Option<Self> {
+        match key {
+            Named::Home => Some(Self::First),
+            Named::End => Some(Self::Last),
+            Named::PageUp => Some(Self::Previous),
+            Named::PageDown => Some(Self::Next),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn task(self) -> iced::Task<Message> {
+        widget::operate(self)
+    }
+}
+
+impl Operation<Message> for SessionScroll {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation<Message>)) {
+        visit(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&widget::Id>,
+        bounds: iced::Rectangle,
+        content: iced::Rectangle,
+        _: iced::Vector,
+        state: &mut dyn Scrollable,
+    ) {
+        if id != Some(&widget::Id::new(SESSION_LIST)) {
+            return;
+        }
+        match self {
+            Self::First => state.snap_to(RelativeOffset::START.into()),
+            Self::Last => state.snap_to(RelativeOffset::END.into()),
+            Self::Previous | Self::Next => {
+                let page = (bounds.height - 30.0).max(bounds.height * 0.5);
+                let y = if matches!(self, Self::Next) {
+                    page
+                } else {
+                    -page
+                };
+                state.scroll_by(AbsoluteOffset { x: 0.0, y }, bounds, content);
+            }
+        }
+    }
+}
 
 const ICON_COL_WIDTH: f32 = 18.0;
 const PID_COL_WIDTH: f32 = 50.0;
@@ -62,7 +126,7 @@ pub(crate) struct SessionRow<'a> {
     pub(crate) process_name: &'a str,
     pub(crate) pid: u32,
     pub(crate) state: SessionState,
-    pub(crate) level_text: String,
+    pub(crate) level_text: Option<String>,
     pub(crate) role: SessionRole,
     pub(crate) exe_path: Option<&'a Path>,
     pub(crate) is_causing_duck: bool,
@@ -99,17 +163,18 @@ pub(crate) struct SessionsViewState<'a> {
 }
 
 /// Formats a peak level in dBFS with a `-60 dB` silence floor and no `-0 dB` artifact.
-pub(crate) fn format_level_db(peak_db: f64) -> String {
-    if !peak_db.is_finite() {
-        return format!("{SILENCE_FLOOR_DB:.0} dB");
-    }
+pub(crate) fn format_level_db(peak_db: Option<f64>) -> Option<String> {
+    let peak_db = peak_db.filter(|db| db.is_finite())?;
     let rounded = peak_db.clamp(SILENCE_FLOOR_DB, 0.0).round();
     let normalized = if rounded == 0.0 { 0.0 } else { rounded };
-    format!("{normalized:.0} dB")
+    Some(format!("{normalized:.0} dB"))
 }
 
 /// Applies fresh 10 Hz meter readings `(session_id, peak_db)` onto tracked sessions in place.
-pub(crate) fn apply_meter_updates(sessions: &mut [AudioSessionSnapshot], levels: &[(String, f64)]) {
+pub(crate) fn apply_meter_updates(
+    sessions: &mut [AudioSessionSnapshot],
+    levels: &[(String, Option<f64>)],
+) {
     apply_meter_updates_by(
         sessions,
         levels,
@@ -120,14 +185,15 @@ pub(crate) fn apply_meter_updates(sessions: &mut [AudioSessionSnapshot], levels:
 
 fn apply_meter_updates_by<T>(
     sessions: &mut [T],
-    levels: &[(String, f64)],
+    levels: &[(String, Option<f64>)],
     id_of: impl Fn(&T) -> &str,
-    set_db: impl Fn(&mut T, f64),
+    set_db: impl Fn(&mut T, Option<f64>),
 ) {
     if levels.is_empty() || sessions.is_empty() {
         return;
     }
-    let map: HashMap<&str, f64> = levels.iter().map(|(id, db)| (id.as_str(), *db)).collect();
+    let map: HashMap<&str, Option<f64>> =
+        levels.iter().map(|(id, db)| (id.as_str(), *db)).collect();
     for session in sessions {
         if let Some(&db) = map.get(id_of(session)) {
             set_db(session, db);
@@ -161,7 +227,7 @@ struct SessionRowInput<'a> {
     display_name: &'a str,
     pid: u32,
     state: SessionState,
-    peak_db: f64,
+    peak_db: Option<f64>,
     exe_path: Option<&'a Path>,
     is_system_sounds: bool,
 }
@@ -173,6 +239,26 @@ fn build_session_rows_from_iter<'a>(
 ) -> Vec<SessionRow<'a>> {
     let configured_triggers: HashSet<&ProcessName> = settings.trigger_processes.iter().collect();
 
+    let sessions: Vec<_> = sessions.into_iter().collect();
+    // Level detection uses the maximum active reading per process. Compare
+    // before rounding and respect the engine's release band for latched apps.
+    let mut peaks = HashMap::<&ProcessName, f64>::new();
+    if settings.trigger_mode == TriggerMode::Level {
+        for session in &sessions {
+            if session.state == SessionState::Active
+                && !session.is_system_sounds
+                && active_triggers.contains(session.process_name)
+                && let Some(db) = session.peak_db
+                && db.is_finite()
+                && db >= settings.release_threshold_db()
+            {
+                peaks
+                    .entry(session.process_name)
+                    .and_modify(|v| *v = v.max(db))
+                    .or_insert(db);
+            }
+        }
+    }
     let mut rows: Vec<_> = sessions
         .into_iter()
         .filter(|s| s.state != SessionState::Expired)
@@ -189,7 +275,10 @@ fn build_session_rows_from_iter<'a>(
 
             let is_causing_duck = role == SessionRole::Trigger
                 && s.state == SessionState::Active
-                && active_triggers.contains(s.process_name);
+                && active_triggers.contains(s.process_name)
+                && (settings.trigger_mode == TriggerMode::Activity
+                    || s.peak_db
+                        .is_some_and(|db| peaks.get(s.process_name) == Some(&db)));
 
             SessionRow {
                 label: crate::controls::app_label(s.process_name.as_str(), s.display_name),
@@ -465,6 +554,7 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
         header,
         rule::horizontal(1).style(theme::rule_style),
         scrollable(list_content)
+            .id(SESSION_LIST)
             .width(Length::Fill)
             .height(Length::Fill)
             .style(theme::app_scrollable),
@@ -483,6 +573,33 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
         .height(Length::Fill)
         .padding([SP_3, SP_4])
         .into()
+}
+
+fn view_level(
+    label: Option<String>,
+    highlight: SessionRowHighlight,
+    secondary: iced::Color,
+) -> Element<'static, Message> {
+    let unavailable = label.is_none();
+    let level_widget = text(label.unwrap_or_else(|| "N/A".to_owned()))
+        .font(FONT_MONO)
+        .size(TEXT_XS)
+        .wrapping(text::Wrapping::None)
+        .width(LEVEL_COL_WIDTH);
+    let level_widget = match highlight {
+        SessionRowHighlight::CausingDuck => level_widget.style(theme::accent_text),
+        SessionRowHighlight::DuckedTarget => level_widget.style(theme::success_text),
+        SessionRowHighlight::Normal => level_widget,
+    };
+
+    if unavailable {
+        details(
+            level_widget.color(secondary),
+            "Level unavailable".to_owned(),
+        )
+    } else {
+        level_widget.into()
+    }
 }
 
 fn view_session_row<'a>(
@@ -526,16 +643,8 @@ fn view_session_row<'a>(
             .width(STATE_COL_WIDTH),
     };
 
-    let level_widget = text(item.level_text)
-        .font(FONT_MONO)
-        .size(TEXT_XS)
-        .wrapping(text::Wrapping::None)
-        .width(LEVEL_COL_WIDTH);
-    let level_widget = match highlight {
-        SessionRowHighlight::CausingDuck => level_widget.style(theme::accent_text),
-        SessionRowHighlight::DuckedTarget => level_widget.style(theme::success_text),
-        SessionRowHighlight::Normal => level_widget,
-    };
+    let unavailable = item.level_text.is_none();
+    let level_widget = view_level(item.level_text, highlight, secondary);
 
     let role_widget = text(role_display_label(item.role, highlight))
         .font(FONT_UI_BOLD)
@@ -552,6 +661,11 @@ fn view_session_row<'a>(
         format!("PID {}", item.pid)
     } else {
         format!("{}\nPID {}", item.process_name, item.pid)
+    };
+    let process = if unavailable {
+        format!("{process}\nLevel unavailable")
+    } else {
+        process
     };
     let app: Element<'a, Message> = if layout == SessionLayout::Details {
         column![
@@ -722,49 +836,96 @@ mod tests {
 
     #[test]
     fn format_level_db_floors_clamps_and_avoids_negative_zero() {
-        assert_eq!(format_level_db(-60.0), "-60 dB", "exact floor");
-        assert_eq!(format_level_db(-95.0), "-60 dB", "below floor clamps");
-        assert_eq!(format_level_db(-12.6), "-13 dB", "rounds to nearest int");
-        assert_eq!(format_level_db(-0.4), "0 dB", "never renders -0 dB");
-        assert_eq!(format_level_db(0.0), "0 dB", "exact 0 dB");
-        assert_eq!(format_level_db(5.0), "0 dB", "above 0 clamps");
-        assert_eq!(format_level_db(f64::NAN), "-60 dB", "NaN falls back");
         assert_eq!(
-            format_level_db(f64::NEG_INFINITY),
-            "-60 dB",
-            "-inf falls back"
+            format_level_db(Some(-60.0)).as_deref(),
+            Some("-60 dB"),
+            "exact floor"
         );
+        assert_eq!(
+            format_level_db(Some(-95.0)).as_deref(),
+            Some("-60 dB"),
+            "below floor clamps"
+        );
+        assert_eq!(
+            format_level_db(Some(-12.6)).as_deref(),
+            Some("-13 dB"),
+            "rounds to nearest int"
+        );
+        assert_eq!(
+            format_level_db(Some(-0.4)).as_deref(),
+            Some("0 dB"),
+            "never renders -0 dB"
+        );
+        assert_eq!(
+            format_level_db(Some(0.0)).as_deref(),
+            Some("0 dB"),
+            "exact 0 dB"
+        );
+        assert_eq!(
+            format_level_db(Some(5.0)).as_deref(),
+            Some("0 dB"),
+            "above 0 clamps"
+        );
+        for missing in [None, Some(f64::NAN), Some(f64::NEG_INFINITY)] {
+            assert_eq!(format_level_db(missing), None);
+        }
     }
 
     #[test]
     fn apply_meter_updates_updates_matching_ids_only() {
-        struct FakeSession {
-            id: String,
-            db: f64,
+        let mut sessions = [("s1", Some(-60.0)), ("s2", Some(-42.0))];
+        for reading in [None, Some(-18.5)] {
+            let levels = [
+                ("s1".to_owned(), reading),
+                ("unknown".to_owned(), Some(-5.0)),
+            ];
+            apply_meter_updates_by(&mut sessions, &levels, |s| s.0, |s, db| s.1 = db);
+            assert_eq!(sessions, [("s1", reading), ("s2", Some(-42.0))]);
         }
+    }
 
-        let mut sessions = vec![
-            FakeSession {
-                id: "s1".to_owned(),
-                db: -60.0,
-            },
-            FakeSession {
-                id: "s2".to_owned(),
-                db: -42.0,
-            },
-        ];
-        let levels = vec![("s1".to_owned(), -18.5), ("unknown".to_owned(), -5.0)];
-
-        apply_meter_updates_by(&mut sessions, &levels, |s| s.id.as_str(), |s, db| s.db = db);
-
-        assert!(
-            (sessions[0].db - (-18.5)).abs() < f64::EPSILON,
-            "s1 should be updated"
-        );
-        assert!(
-            (sessions[1].db - (-42.0)).abs() < f64::EPSILON,
-            "s2 should remain unchanged"
-        );
+    #[test]
+    fn trigger_highlight_tracks_the_unrounded_peak_per_app_and_detection_mode() {
+        use super::TriggerMode;
+        let call = proc_name("Call");
+        let chat = proc_name("Chat");
+        let active = HashSet::from([call.clone(), chat.clone()]);
+        let mut settings = AppSettings {
+            trigger_mode: TriggerMode::Level,
+            threshold_db: -48.0,
+            trigger_processes: vec![call.clone(), chat.clone()],
+            ..AppSettings::default()
+        };
+        let highlighted = |settings: &AppSettings, peak| {
+            let input = |pid, process_name, state, peak_db| SessionRowInput {
+                process_name,
+                pid,
+                state,
+                peak_db,
+                display_name: "",
+                exe_path: None,
+                is_system_sounds: false,
+            };
+            let sessions = [
+                input(1, &call, SessionState::Active, peak),
+                input(2, &call, SessionState::Active, Some(-50.4)),
+                input(3, &call, SessionState::Inactive, Some(-5.0)),
+                input(4, &call, SessionState::Active, None),
+                input(5, &chat, SessionState::Active, Some(-51.0)),
+            ];
+            build_session_rows_from_iter(sessions, settings, &active)
+                .into_iter()
+                .filter(|row| row.is_causing_duck)
+                .map(|row| row.pid)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(highlighted(&settings, Some(-50.1)), [1, 5]);
+        assert_eq!(highlighted(&settings, Some(-50.4)), [1, 2, 5]);
+        assert_eq!(highlighted(&settings, None), [2, 5]);
+        settings.threshold_db = -45.0;
+        assert_eq!(highlighted(&settings, Some(-50.1)), Vec::<u32>::new());
+        settings.trigger_mode = TriggerMode::Activity;
+        assert_eq!(highlighted(&settings, None), [1, 2, 4, 5]);
     }
 
     #[test]
@@ -789,7 +950,7 @@ mod tests {
             display_name: " Music Player ",
             pid,
             state,
-            peak_db: -12.0,
+            peak_db: Some(-12.0),
             exe_path: None,
             is_system_sounds: false,
         };
@@ -834,7 +995,7 @@ mod tests {
                 display_name: "",
                 pid: 100,
                 state: SessionState::Active,
-                peak_db: -14.2,
+                peak_db: Some(-14.2),
                 exe_path: Some(Path::new(r"C:\Spotify.exe")),
                 is_system_sounds: false,
             },
@@ -843,7 +1004,7 @@ mod tests {
                 display_name: "",
                 pid: 200,
                 state: SessionState::Active,
-                peak_db: -6.0,
+                peak_db: Some(-6.0),
                 exe_path: None,
                 is_system_sounds: false,
             },
@@ -852,7 +1013,7 @@ mod tests {
                 display_name: "",
                 pid: 300,
                 state: SessionState::Inactive,
-                peak_db: -60.0,
+                peak_db: Some(-60.0),
                 exe_path: None,
                 is_system_sounds: false,
             },
@@ -861,7 +1022,7 @@ mod tests {
                 display_name: "",
                 pid: 0,
                 state: SessionState::Active,
-                peak_db: -20.0,
+                peak_db: Some(-20.0),
                 exe_path: None,
                 is_system_sounds: true,
             },
@@ -870,7 +1031,7 @@ mod tests {
                 display_name: "",
                 pid: 400,
                 state: SessionState::Expired,
-                peak_db: -60.0,
+                peak_db: Some(-60.0),
                 exe_path: None,
                 is_system_sounds: false,
             },
@@ -906,12 +1067,16 @@ mod tests {
         // Target takes precedence over Trigger.
         assert_eq!(rows[0].role, SessionRole::Target, "Spotify is TARGET");
         assert!(!rows[0].is_causing_duck, "target is not causing duck");
-        assert_eq!(rows[0].level_text, "-14 dB", "rounded level");
+        assert_eq!(
+            rows[0].level_text.as_deref(),
+            Some("-14 dB"),
+            "rounded level"
+        );
 
         // Trigger currently in active_triggers is highlighted (case-insensitive).
         assert_eq!(rows[1].role, SessionRole::Trigger, "FL64 is TRIGGER");
         assert!(rows[1].is_causing_duck, "FL64 is causing duck");
-        assert_eq!(rows[1].level_text, "-6 dB", "exact level");
+        assert_eq!(rows[1].level_text.as_deref(), Some("-6 dB"), "exact level");
 
         // Unconfigured app has no role and no highlight.
         assert_eq!(rows[2].role, SessionRole::None, "chrome has no role");
