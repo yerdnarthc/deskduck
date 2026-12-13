@@ -18,13 +18,33 @@ mod single_instance;
 mod theme;
 mod tray;
 
+use std::future::Future;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
 use deskduck_core::AppSettings;
+use futures_executor::ThreadPool;
 use iced::futures::channel::mpsc;
 use tray_icon::menu::MenuEvent;
 use tray_icon::{MouseButton, TrayIconEvent};
+
+/// Bounded 2-thread executor for `iced::daemon` so a tray app does not spawn
+/// one worker thread per logical CPU core.
+struct TrayExecutor(ThreadPool);
+
+impl iced::Executor for TrayExecutor {
+    fn new() -> Result<Self, iced::futures::io::Error> {
+        ThreadPool::builder().pool_size(2).create().map(Self)
+    }
+
+    fn spawn(&self, future: impl Future<Output = ()> + Send + 'static) {
+        self.0.spawn_ok(future);
+    }
+
+    fn block_on<T>(&self, future: impl Future<Output = T>) -> T {
+        futures_executor::block_on(future)
+    }
+}
 
 use crate::app::{BootConfig, DaemonEvent, DeskDuckApp, install_daemon_receiver};
 use crate::session_end::SessionEndWatcher;
@@ -118,6 +138,7 @@ fn main() -> ExitCode {
     .title(DeskDuckApp::title)
     .theme(DeskDuckApp::theme)
     .subscription(DeskDuckApp::subscription)
+    .executor::<TrayExecutor>()
     .font(theme::JOST_MEDIUM)
     .font(theme::JOST_BOLD)
     .font(theme::IOSEVKA_REGULAR)

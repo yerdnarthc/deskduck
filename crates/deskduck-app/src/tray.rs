@@ -167,11 +167,15 @@ fn decode_png_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     let buffer_size = reader.output_buffer_size()?;
     let mut raw = vec![0u8; buffer_size];
     let info = reader.next_frame(&mut raw).ok()?;
-    let frame = &raw[..info.buffer_size()];
+    let frame_len = info.buffer_size();
 
     let rgba = match info.color_type {
-        png::ColorType::Rgba => frame.to_vec(),
+        png::ColorType::Rgba => {
+            raw.truncate(frame_len);
+            raw
+        }
         png::ColorType::Rgb => {
+            let frame = &raw[..frame_len];
             let mut out = Vec::with_capacity((frame.len() / 3) * 4);
             for px in frame.as_chunks::<3>().0 {
                 out.extend_from_slice(&[px[0], px[1], px[2], 255]);
@@ -179,6 +183,7 @@ fn decode_png_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
             out
         }
         png::ColorType::GrayscaleAlpha => {
+            let frame = &raw[..frame_len];
             let mut out = Vec::with_capacity((frame.len() / 2) * 4);
             for px in frame.as_chunks::<2>().0 {
                 out.extend_from_slice(&[px[0], px[0], px[0], px[1]]);
@@ -186,6 +191,7 @@ fn decode_png_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
             out
         }
         png::ColorType::Grayscale => {
+            let frame = &raw[..frame_len];
             let mut out = Vec::with_capacity(frame.len() * 4);
             for &g in frame {
                 out.extend_from_slice(&[g, g, g, 255]);
@@ -427,6 +433,10 @@ mod tests {
     fn embedded_icon_decodes_to_valid_rgba() {
         let (rgba, width, height) = decode_embedded_icon();
         assert!(width > 0 && height > 0, "icon dimensions must be non-zero");
+        assert!(
+            width <= 256 && height <= 256,
+            "embedded icon should stay compact (<=256x256) to avoid multi-MiB RGBA buffers"
+        );
         assert_eq!(
             rgba.len(),
             usize::try_from(width * height * 4).expect("size fits usize"),
