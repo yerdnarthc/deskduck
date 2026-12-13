@@ -61,10 +61,7 @@ Stop pausing Spotify or digging into the Windows Volume Mixer every time you pre
 
 ## Demo
 
-<!-- TODO: Replace this placeholder with your recorded Demo GIF (e.g. docs/demo/deskduck_demo.gif) -->
-<p align="center">
-  <em>Demo GIF coming soon. It will show automatic music ducking, live session meters, and tray recovery in action.</em>
-</p>
+https://github.com/user-attachments/assets/dd12a926-7ee6-45a8-8646-e4beb4b93c30
 
 ## Features
 
