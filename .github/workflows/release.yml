@@ -38,7 +38,7 @@ jobs:
   release:
     needs: verify
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
@@ -86,6 +86,42 @@ jobs:
 
       - name: Build release binary
         run: cargo build --release
+
+      - name: Upload unsigned DeskDuck.exe for SignPath
+        id: upload-unsigned-exe
+        if: vars.SIGNPATH_ORG_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-deskduck-exe-${{ steps.meta.outputs.version }}
+          path: target/release/DeskDuck.exe
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Sign DeskDuck.exe via SignPath
+        if: vars.SIGNPATH_ORG_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORG_ID }}
+          project-slug: deskduck
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.upload-unsigned-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-exe
+
+      - name: Replace DeskDuck.exe with signed binary
+        if: vars.SIGNPATH_ORG_ID != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem -LiteralPath 'signed-exe' -Filter '*.zip' -File | ForEach-Object {
+            Expand-Archive -LiteralPath $_.FullName -DestinationPath 'signed-exe\extracted' -Force
+          }
+          $signedExe = Get-ChildItem -LiteralPath 'signed-exe' -Filter 'DeskDuck.exe' -File -Recurse | Select-Object -First 1
+          if (-not $signedExe) {
+            throw "Signed DeskDuck.exe not found under signed-exe"
+          }
+          Copy-Item -LiteralPath $signedExe.FullName -Destination 'target\release\DeskDuck.exe' -Force
 
       - name: Package portable binary
         shell: pwsh
@@ -137,6 +173,45 @@ jobs:
           if (-not (Test-Path -LiteralPath $setupPath)) {
             throw "Expected installer output not found: $setupPath"
           }
+
+      - name: Upload unsigned Setup installer for SignPath
+        id: upload-unsigned-setup
+        if: vars.SIGNPATH_ORG_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-deskduck-setup-${{ steps.meta.outputs.version }}
+          path: dist/DeskDuck-${{ steps.meta.outputs.version }}-Setup.exe
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Sign Setup installer via SignPath
+        if: vars.SIGNPATH_ORG_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORG_ID }}
+          project-slug: deskduck
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.upload-unsigned-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-setup
+
+      - name: Replace Setup installer with signed binary
+        if: vars.SIGNPATH_ORG_ID != ''
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expectedName = "DeskDuck-$($env:RELEASE_VERSION)-Setup.exe"
+          Get-ChildItem -LiteralPath 'signed-setup' -Filter '*.zip' -File | ForEach-Object {
+            Expand-Archive -LiteralPath $_.FullName -DestinationPath 'signed-setup\extracted' -Force
+          }
+          $signedSetup = Get-ChildItem -LiteralPath 'signed-setup' -Filter $expectedName -File -Recurse | Select-Object -First 1
+          if (-not $signedSetup) {
+            throw "Signed $expectedName not found under signed-setup"
+          }
+          Copy-Item -LiteralPath $signedSetup.FullName -Destination "dist\$expectedName" -Force
 
       - name: Generate update-manifest.json
         shell: pwsh
