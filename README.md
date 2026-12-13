@@ -1,12 +1,25 @@
-<h1 align="center">
-  <img src="crates/deskduck-app/assets/icon.png" alt="DeskDuck" width="128" />
-  <br />
-  DeskDuck
-</h1>
+<a id="readme-top"></a>
 
-<p align="center">
-  Automatic Windows audio ducking for your music app.
-</p>
+<div align="center">
+  <a href="https://github.com/yerdnarthc/deskduck">
+    <img src="crates/deskduck-app/assets/icon.png" alt="DeskDuck" width="128" />
+  </a>
+
+  <h1 align="center">DeskDuck</h1>
+
+  <p align="center">
+    Automatic Windows audio ducking for your music app.
+    <br />
+    <br />
+    <a href="https://github.com/yerdnarthc/deskduck/releases">Download</a>
+    &middot;
+    <a href="#demo">View Demo</a>
+    &middot;
+    <a href="https://github.com/yerdnarthc/deskduck/issues/new?labels=bug">Report Bug</a>
+    &middot;
+    <a href="https://github.com/yerdnarthc/deskduck/issues/new?labels=enhancement">Request Feature</a>
+  </p>
+</div>
 
 <p align="center">
   <a href="https://github.com/yerdnarthc/deskduck/releases"><img src="https://img.shields.io/github/v/release/yerdnarthc/deskduck?include_prereleases&label=release" alt="Latest Release" /></a>
@@ -17,6 +30,34 @@
 </p>
 
 Stop pausing Spotify or digging into the Windows Volume Mixer every time you preview a mix in FL Studio, test sound in Godot, or hop on a Discord call. DeskDuck watches the apps you pick, lowers only your music app's Windows audio session while they play, and brings your music right back when they go quiet.
+
+<details>
+  <summary>Table of Contents</summary>
+  <ol>
+    <li><a href="#demo">Demo</a></li>
+    <li><a href="#features">Features</a></li>
+    <li><a href="#screenshots">Screenshots</a></li>
+    <li>
+      <a href="#quick-start">Quick Start</a>
+      <ul>
+        <li><a href="#download">Download</a></li>
+        <li><a href="#setup">Setup</a></li>
+      </ul>
+    </li>
+    <li><a href="#controls-modes-and-shortcuts">Controls, Modes, and Shortcuts</a></li>
+    <li><a href="#performance">Performance</a></li>
+    <li>
+      <a href="#build-from-source">Build from Source</a>
+      <ul>
+        <li><a href="#workspace">Workspace</a></li>
+        <li><a href="#built-with">Built With</a></li>
+      </ul>
+    </li>
+    <li><a href="#contributing">Contributing</a></li>
+    <li><a href="#license">License</a></li>
+    <li><a href="#acknowledgments">Acknowledgments</a></li>
+  </ol>
+</details>
 
 ## Demo
 
@@ -33,6 +74,8 @@ Stop pausing Spotify or digging into the Windows Volume Mixer every time you pre
 - 🎛️ **Shape the fade to fit your workflow.** Dial in Attack, Hold, and Release with live rotary knobs, then click Test Duck to hear the exact drop and return before you get back to work.
 - 🛡️ **Your volume always comes back.** DeskDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or DeskDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
 - ⌨️ **Fast Gruvbox Dark UI with full keyboard control.** Embedded fonts, crisp keyboard focus rings, and shortcuts to switch tabs or toggle ducking without taking your hands off the keyboard.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Screenshots
 
@@ -63,6 +106,8 @@ Stop pausing Spotify or digging into the Windows Volume Mixer every time you pre
   </tr>
 </table>
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## Quick Start
 
 ### Download
@@ -78,6 +123,8 @@ Grab the standalone `DeskDuck.exe` from the [latest release](https://github.com/
 
 > **Upgrading from v1.0.1-beta (C# / .NET 10)?**
 > Exit v1 before starting v2. DeskDuck v2 reads your existing `%APPDATA%\DeskDuck\settings.json` automatically. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/deskduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/deskduck/tree/legacy/csharp-v1) branch.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Controls, Modes, and Shortcuts
 
@@ -102,9 +149,11 @@ Press Ctrl+Tab or Ctrl+Shift+Tab to switch between Controls, Sessions, Log, and 
 
 Before every duck, DeskDuck saves your pre-duck volume. If the music app closes or DeskDuck exits unexpectedly, it restores the session when the app returns, unless you manually raised the volume yourself.
 
-## Performance (`v2.0.0-beta`)
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-Measured on Windows x64 (100% scaling, `cargo build --release`):
+## Performance
+
+Measured on Windows x64 (`v2.0.0-beta`, 100% scaling, `cargo build --release`):
 
 | Metric | Result |
 | --- | ---: |
@@ -115,6 +164,8 @@ Measured on Windows x64 (100% scaling, `cargo build --release`):
 | Median tray reopen latency | 33 ms |
 
 Full methodology, 100-cycle soak tests, and comparisons are documented in [docs/issue-23.md](docs/issue-23.md), [docs/issue-22.md](docs/issue-22.md), and [docs/release-verification.md](docs/release-verification.md).
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Build from Source
 
@@ -143,9 +194,19 @@ cargo test --workspace
 
 See [docs/monitor-cli.md](docs/monitor-cli.md) for testing WASAPI session monitoring without the UI.
 
+### Built With
+
+<p>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" /></a>
+  <a href="https://iced.rs/"><img src="https://img.shields.io/badge/iced-0.14-3584E4?style=for-the-badge" alt="iced 0.14" /></a>
+  <a href="https://learn.microsoft.com/en-us/windows/win32/coreaudio/wasapi"><img src="https://img.shields.io/badge/Windows-WASAPI-0078D4?style=for-the-badge" alt="Windows WASAPI" /></a>
+</p>
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## Contributing
 
-Contributions are welcome.
+Contributions are welcome. Check the [open issues](https://github.com/yerdnarthc/deskduck/issues) to report a bug, suggest a feature, or pick up an open task.
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feat/your-feature`)
@@ -153,6 +214,18 @@ Contributions are welcome.
 4. Commit your changes using Conventional Commits
 5. Open a Pull Request
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## License
 
 MIT License. See [LICENSE](LICENSE) for details.
+
+## Acknowledgments
+
+- [iced](https://iced.rs/) (GUI framework and `tiny-skia` software renderer)
+- [windows-rs](https://github.com/microsoft/windows-rs) (Windows Core Audio / WASAPI bindings)
+- [tray-icon](https://github.com/tauri-apps/tray-icon) (Windows system tray integration)
+- [Gruvbox](https://github.com/morhetz/gruvbox) (color palette)
+- [Jost](https://indestructibletype.com/Jost.html) and [Iosevka](https://typeof.net/Iosevka/) (embedded fonts)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
