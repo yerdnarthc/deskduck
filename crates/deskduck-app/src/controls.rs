@@ -1,10 +1,10 @@
-//! Pure domain-to-UI helpers and the `Controls` tab view (Status Hero, Target
+//! Pure domain-to-UI helpers and the `Controls` tab view (status, Target
 //! app selector, Trigger checklist, Detection mode, Duck amount, and timing).
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use deskduck_audio::{AudioSessionSnapshot, SessionState};
+use deskduck_audio::{AudioSessionSnapshot, SessionState, TargetVolume};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
 use iced::advanced::widget::{
     self,
@@ -12,12 +12,13 @@ use iced::advanced::widget::{
 };
 use iced::widget::{
     Space, button, checkbox, column, container, image, mouse_area, radio, row, scrollable, slider,
-    text, text_input, toggler,
+    text, text_input,
 };
 use iced::{Alignment, Element, Length, mouse};
 
 use crate::app::Message;
 use crate::app_icons::AppIconCache;
+use crate::compact_name::{Name, details};
 use crate::rotary_knob::{Timing, knob};
 use crate::theme::{
     self, FONT_MONO_BOLD, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, StatusDotTone, TEXT_BASE, TEXT_SM,
@@ -71,13 +72,14 @@ impl DiscoveredApp {
     }
 }
 
-/// One row in the `WHEN TO DUCK` trigger checklist.
+/// One row in the trigger checklist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TriggerRow {
     pub(crate) process_name: ProcessName,
     pub(crate) label: String,
     pub(crate) exe_path: Option<PathBuf>,
     pub(crate) selected: bool,
+    pub(crate) missing: bool,
 }
 
 /// Deduplicates `sessions` into sorted [`DiscoveredApp`] entries, excluding system sounds.
@@ -139,6 +141,19 @@ fn discover_apps_from_iter<'a>(
     apps
 }
 
+pub(crate) fn app_label<'a>(process: &'a str, display: &'a str) -> &'a str {
+    let display = display.trim();
+    if process.eq_ignore_ascii_case("msedgewebview2")
+        && (display.is_empty() || display.eq_ignore_ascii_case(process))
+    {
+        "WebView2"
+    } else if display.is_empty() {
+        process
+    } else {
+        display
+    }
+}
+
 /// Builds the sorted trigger checklist: configured triggers ∪ discovered apps,
 /// excluding `settings.target_process_name`.
 pub(crate) fn build_trigger_rows(
@@ -167,18 +182,13 @@ pub(crate) fn build_trigger_rows(
         }
     }
 
-    names.sort_by(|a, b| {
-        a.as_str()
-            .to_ascii_lowercase()
-            .cmp(&b.as_str().to_ascii_lowercase())
-    });
-
-    names
+    let mut rows: Vec<_> = names
         .into_iter()
         .map(|process_name| {
             let source = discovered_map.get(&process_name).copied();
-            let label =
-                source.map_or_else(|| process_name.as_str().to_owned(), DiscoveredApp::label);
+            let process = process_name.as_str();
+            let display = source.map_or("", |app| app.display_name.trim());
+            let label = app_label(process, display).to_owned();
             let exe_path = source.and_then(|app| app.exe_path.clone());
             let selected = configured.contains(&process_name);
             TriggerRow {
@@ -186,9 +196,23 @@ pub(crate) fn build_trigger_rows(
                 label,
                 exe_path,
                 selected,
+                missing: source.is_none(),
             }
         })
-        .collect()
+        .collect();
+
+    // Fall back to process identifiers when two Windows sessions share a friendly name.
+    let mut counts = HashMap::new();
+    for row in &rows {
+        *counts.entry(row.label.to_lowercase()).or_insert(0) += 1;
+    }
+    for row in &mut rows {
+        if counts[&row.label.to_lowercase()] > 1 {
+            row.process_name.as_str().clone_into(&mut row.label);
+        }
+    }
+    rows.sort_by_cached_key(|row| (!row.selected, row.label.to_lowercase()));
+    rows
 }
 
 /// Normalizes a user-typed target process name, falling back to `"Spotify"` if blank.
@@ -228,7 +252,7 @@ pub(crate) fn percent_to_duck_factor(percent: u8) -> f64 {
     f64::from(percent.clamp(DUCK_MIN_PERCENT, DUCK_MAX_PERCENT)) / 100.0
 }
 
-/// Maps [`DuckState`] to the Status Hero indicator dot tone.
+/// Maps [`DuckState`] to the status indicator dot tone.
 pub(crate) const fn status_dot_tone(state: DuckState) -> StatusDotTone {
     match state {
         DuckState::Ducking | DuckState::Ducked | DuckState::Holding | DuckState::Releasing => {
@@ -243,26 +267,87 @@ pub(crate) const fn status_dot_tone(state: DuckState) -> StatusDotTone {
 pub(crate) struct ControlsViewState<'a> {
     pub(crate) settings: &'a AppSettings,
     pub(crate) duck_state: DuckState,
+    pub(crate) active_triggers: &'a HashSet<ProcessName>,
     pub(crate) reason: &'a str,
-    pub(crate) current_volume: f32,
+    pub(crate) target_volume: TargetVolume,
     pub(crate) discovered_apps: &'a [DiscoveredApp],
     pub(crate) icon_cache: &'a AppIconCache,
     pub(crate) target_input: &'a str,
     pub(crate) target_picker_open: bool,
 }
 
-/// Renders the full `Controls` tab (Status Hero, Target picker, Trigger checklist,
+impl ControlsViewState<'_> {
+    fn editing_target(&self) -> bool {
+        self.target_input != self.settings.target_process_name.as_str()
+    }
+
+    fn status_hint(&self) -> String {
+        if !self.settings.enabled || self.duck_state == DuckState::Disabled {
+            return "Auto ducking off".to_owned();
+        }
+        if self.editing_target() {
+            return "Apply the app name".to_owned();
+        }
+        match self.target_volume {
+            TargetVolume::Checking => return "Checking audio".to_owned(),
+            TargetVolume::NoSession => return "Start music playback".to_owned(),
+            TargetVolume::Unavailable => return "Check audio output".to_owned(),
+            TargetVolume::Measured(_) | TargetVolume::Mixed => {}
+        }
+        if self.reason == "manual test" {
+            return "Test in progress".to_owned();
+        }
+        match self.duck_state {
+            DuckState::Ducking | DuckState::Ducked => match self.active_triggers.iter().next() {
+                None => "Adjusting volume".to_owned(),
+                Some(name) if self.active_triggers.len() == 1 => {
+                    format!("Triggered by {}", name.as_str())
+                }
+                Some(_) => format!("{} active triggers", self.active_triggers.len()),
+            },
+            DuckState::Holding => "Waiting to restore volume".to_owned(),
+            DuckState::Releasing => "Restoring volume".to_owned(),
+            DuckState::Normal if self.settings.configured_trigger_apps().next().is_none() => {
+                "Select a trigger app".to_owned()
+            }
+            DuckState::Normal => "Waiting for a trigger".to_owned(),
+            DuckState::Disabled => "Auto ducking off".to_owned(),
+        }
+    }
+
+    fn test_blocker(&self) -> Option<&'static str> {
+        if !self.settings.enabled || self.duck_state == DuckState::Disabled {
+            return Some("Turn on Auto ducking to test.");
+        }
+        if self.editing_target() {
+            return Some("Apply the app name to test.");
+        }
+        match self.target_volume {
+            TargetVolume::Checking => Some("Checking the audio session..."),
+            TargetVolume::NoSession => Some("Play music in the app to test."),
+            TargetVolume::Unavailable => Some("Check your audio output."),
+            TargetVolume::Measured(_) | TargetVolume::Mixed
+                if self.duck_state != DuckState::Normal =>
+            {
+                Some("Wait for normal volume to test.")
+            }
+            TargetVolume::Measured(_) | TargetVolume::Mixed => None,
+        }
+    }
+}
+
+/// Renders the full `Controls` tab (status, Target picker, Trigger checklist,
 /// Detection mode, Duck amount, and timing).
 pub(crate) fn view_controls<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
-    let hero = view_status_hero(state);
-    let target_card = view_target_section(state);
-    let trigger_card = view_trigger_section(state);
-    let loudness_card = view_loudness_section(state.settings);
-
-    let content = column![hero, target_card, trigger_card, loudness_card]
-        .spacing(SP_3)
-        .padding([SP_3, SP_4]);
-
+    let content = column![
+        view_status(state),
+        view_target_section(state),
+        view_trigger_section(state),
+        iced::widget::rule::horizontal(1).style(theme::rule_style),
+        view_loudness_section(state.settings)
+    ]
+    .spacing(SP_3)
+    .padding([SP_3, SP_4]);
     scrollable(content)
         .id(CONTROLS_SCROLL)
         .height(Length::Fill)
@@ -270,8 +355,8 @@ pub(crate) fn view_controls<'a>(state: &ControlsViewState<'a>) -> Element<'a, Me
         .into()
 }
 
-fn view_status_hero<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
-    let dot = container(Space::new().width(12.0).height(12.0))
+fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
+    let dot = container(Space::new().width(SP_3).height(SP_3))
         .style(theme::status_dot_style(status_dot_tone(state.duck_state)));
 
     let state_text = text(status_label(state.duck_state))
@@ -282,62 +367,66 @@ fn view_status_hero<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
         .spacing(SP_2)
         .align_y(Alignment::Center);
 
-    let power_switch = row![
-        text("Enabled").font(FONT_UI_BOLD).size(TEXT_BASE),
-        toggler(state.settings.enabled)
-            .on_toggle(|_| Message::ToggleEnabled)
-            .size(22.0)
-            .style(theme::power_toggler),
+    let blocker = state.test_blocker();
+    let hint = Name::Hint(state.status_hint()).view();
+    let reason_text = if state.reason.is_empty() || state.reason == "manual test" {
+        hint
+    } else {
+        details(hint, state.reason.to_owned())
+    };
+    let test = button(text("Test Duck").font(FONT_UI_BOLD).size(TEXT_SM))
+        .padding([SP_2, SP_4])
+        .style(theme::primary_button)
+        .on_press_maybe(blocker.is_none().then_some(Message::TestDuck));
+    let test: Element<'_, Message> = match blocker {
+        Some(hint) => details(test, hint.to_owned()),
+        None => test.into(),
+    };
+
+    row![
+        column![
+            left_status,
+            row![Space::new().width(SP_3 + SP_2), reason_text]
+        ]
+        .spacing(SP_1)
+        .width(Length::Fill),
+        test,
     ]
     .spacing(SP_2)
-    .align_y(Alignment::Center);
+    .align_y(Alignment::Center)
+    .into()
+}
 
-    let top_row = row![left_status, Space::new().width(Length::Fill), power_switch]
-        .align_y(Alignment::Center);
-
-    let reason_str = if state.reason.trim().is_empty() {
-        "Standing by"
-    } else {
-        state.reason.trim()
-    };
-    let reason_text = text(reason_str).size(TEXT_SM).style(theme::muted_text);
-
-    let clamped_vol = if state.current_volume.is_finite() {
-        state.current_volume.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let volume_pct = (clamped_vol * 100.0).round() + 0.0;
-    let volume_row = row![
-        text("Target volume:")
-            .size(TEXT_SM)
-            .style(theme::muted_text),
-        text(format!("{volume_pct:.0}%"))
-            .font(FONT_MONO_BOLD)
-            .size(TEXT_BASE)
-            .style(theme::accent_text),
-        Space::new().width(Length::Fill),
-        button(text("Test Duck").font(FONT_UI_BOLD).size(TEXT_SM))
-            .padding([SP_2, SP_4])
-            .style(theme::primary_button)
-            .on_press(Message::TestDuck),
-    ]
-    .spacing(SP_2)
-    .align_y(Alignment::Center);
-
-    container(column![top_row, reason_text, volume_row].spacing(SP_2))
-        .width(Length::Fill)
-        .padding(SP_4)
-        .style(theme::hero_container)
-        .into()
+fn view_volume(state: &ControlsViewState<'_>) -> Element<'static, Message> {
+    let label = |s: &'static str| text(s).size(TEXT_SM).style(theme::muted_text);
+    if state.editing_target() {
+        return label("Not applied").into();
+    }
+    match state.target_volume {
+        TargetVolume::Measured(value) => row![
+            label("Current volume"),
+            text(format!("{:.0}%", value * 100.0))
+                .font(FONT_MONO_BOLD)
+                .size(TEXT_BASE)
+                .style(theme::accent_text),
+        ]
+        .spacing(SP_1)
+        .align_y(Alignment::Center)
+        .into(),
+        TargetVolume::Mixed => label("Mixed volumes").into(),
+        TargetVolume::Checking => label("Checking...").into(),
+        TargetVolume::NoSession => label("No audio session").into(),
+        TargetVolume::Unavailable => label("Volume unavailable").into(),
+    }
 }
 
 fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
-    let header = text("WHAT TO DUCK")
-        .font(FONT_UI_BOLD)
-        .size(TEXT_XS)
-        .style(theme::section_header_text);
-
+    let header = row![
+        text("Music app").font(FONT_UI_BOLD).size(TEXT_BASE),
+        view_volume(state)
+    ]
+    .spacing(SP_4)
+    .align_y(Alignment::Center);
     let picker_label = if state.target_picker_open {
         "Hide apps"
     } else {
@@ -365,7 +454,7 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
     .spacing(SP_2)
     .align_y(Alignment::Center);
 
-    let mut col = column![header, text("Music app").size(TEXT_SM), input_row].spacing(SP_2);
+    let mut col = column![header, input_row].spacing(SP_2);
 
     if state.target_picker_open {
         let picker_content: Element<'_, Message> = if state.discovered_apps.is_empty() {
@@ -387,7 +476,11 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
                 {
                     row_content = row_content.push(image(handle).width(16.0).height(16.0));
                 }
-                row_content = row_content.push(text(app.label()).size(TEXT_SM));
+                row_content = row_content.push(
+                    text(app.label())
+                        .wrapping(text::Wrapping::WordOrGlyph)
+                        .size(TEXT_SM),
+                );
 
                 let item_btn = button(row_content)
                     .width(Length::Fill)
@@ -407,11 +500,7 @@ fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message
         );
     }
 
-    container(col)
-        .width(Length::Fill)
-        .padding(SP_4)
-        .style(theme::card_container)
-        .into()
+    col.into()
 }
 
 fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
@@ -427,7 +516,7 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
         .into()
     } else {
         let mut list = column![].spacing(SP_1);
-        for item in trigger_rows {
+        let mut choices = trigger_rows.into_iter().map(|item| {
             let proc_name = item.process_name;
             let cb_name = proc_name.clone();
             let check = checkbox(item.selected)
@@ -443,21 +532,36 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
             {
                 label_row = label_row.push(image(handle).width(16.0).height(16.0));
             }
-            label_row = label_row.push(text(item.label).size(TEXT_SM));
+            let identifier = if item.label.eq_ignore_ascii_case(proc_name.as_str()) {
+                proc_name.as_str().to_owned()
+            } else {
+                format!("{} ({})", item.label, proc_name.as_str())
+            };
+            let mut caption = column![Name::App(item.label).view()];
+            if item.missing {
+                caption = caption.push(text("No session").size(TEXT_XS).style(theme::muted_text));
+            }
+            label_row = label_row.push(caption.width(Length::Fill));
 
-            let clickable_label = mouse_area(container(label_row).width(Length::Fill))
-                .on_press(Message::ToggleTrigger(proc_name))
-                .interaction(mouse::Interaction::Pointer);
-
-            let item_row = row![check, clickable_label]
+            let item_row = row![check, label_row.width(Length::Fill)]
                 .spacing(SP_2)
                 .align_y(Alignment::Center);
 
-            list = list.push(
+            let choice = mouse_area(
                 container(item_row)
                     .width(Length::Fill)
                     .padding([SP_1, SP_2]),
-            );
+            )
+            .on_press(Message::ToggleTrigger(proc_name))
+            .interaction(mouse::Interaction::Pointer);
+            details(choice, identifier)
+        });
+        while let Some(left) = choices.next() {
+            let right: Element<'_, Message> = match choices.next() {
+                Some(item) => item,
+                None => Space::new().width(Length::Fill).into(),
+            };
+            list = list.push(row![left, right].spacing(SP_2).align_y(Alignment::Center));
         }
         list.into()
     };
@@ -469,21 +573,20 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
         .into()
 }
 
+pub(crate) fn release_hint(settings: &AppSettings) -> String {
+    let cutoff = settings.release_threshold_db();
+    // A level reading must be strictly below the cutoff to clear the trigger.
+    if cutoff <= deskduck_audio::SILENCE_FLOOR_DB {
+        "Releases when inactive".to_owned()
+    } else {
+        format!("Releases below {cutoff} dB")
+    }
+}
+
 fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
-    let header = text("WHEN TO DUCK")
-        .font(FONT_UI_BOLD)
-        .size(TEXT_XS)
-        .style(theme::section_header_text);
-
-    let checklist_box = view_trigger_checklist(state);
-
-    let mode_header = text("DUCKING MODE")
-        .font(FONT_UI_BOLD)
-        .size(TEXT_XS)
-        .style(theme::section_header_text);
-
+    let header = text("Trigger apps").font(FONT_UI_BOLD).size(TEXT_BASE);
     let activity_radio = radio(
-        "Session activity (any loudness)",
+        "Session activity",
         TriggerMode::Activity,
         Some(state.settings.trigger_mode),
         Message::SetTriggerMode,
@@ -493,7 +596,7 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
     .style(theme::app_radio);
 
     let level_radio = radio(
-        "Audio level (louder than...)",
+        "Audio level",
         TriggerMode::Level,
         Some(state.settings.trigger_mode),
         Message::SetTriggerMode,
@@ -502,16 +605,12 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
     .text_size(TEXT_SM)
     .style(theme::app_radio);
 
+    let modes = row![activity_radio, level_radio].spacing(SP_4);
     let mut col = column![
-        header,
-        checklist_box,
-        Space::new().height(SP_1),
-        mode_header,
-        activity_radio,
-        level_radio,
+        column![header, view_trigger_checklist(state)].spacing(SP_2),
+        modes
     ]
     .spacing(SP_2);
-
     if state.settings.trigger_mode == TriggerMode::Level {
         #[expect(
             clippy::as_conversions,
@@ -521,12 +620,12 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
         let current_db = snap_threshold_db(state.settings.threshold_db.round() as i32);
         let threshold_label = row![
             text("Threshold:").size(TEXT_SM),
-            text(format!("{current_db} dB"))
+            text(format!("{} dB", state.settings.threshold_db))
                 .font(FONT_MONO_BOLD)
                 .size(TEXT_SM)
                 .style(theme::accent_text),
             Space::new().width(Length::Fill),
-            text("3 dB release hysteresis")
+            text(release_hint(state.settings))
                 .size(TEXT_XS)
                 .style(theme::muted_text),
         ]
@@ -545,27 +644,20 @@ fn view_trigger_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Messag
         col = col.push(threshold_label).push(threshold_slider);
     }
 
-    container(col)
-        .width(Length::Fill)
-        .padding(SP_4)
-        .style(theme::card_container)
-        .into()
+    col.into()
 }
 
 fn view_loudness_section(settings: &AppSettings) -> Element<'_, Message> {
-    let header = text("HOW LOUD")
-        .font(FONT_UI_BOLD)
-        .size(TEXT_XS)
-        .style(theme::section_header_text);
-
     let duck_pct = duck_factor_to_percent(settings.duck_factor);
     let label_row = row![
-        text("Duck to").size(TEXT_SM),
+        text("Duck to").font(FONT_UI_BOLD).size(TEXT_BASE),
         text(format!("{duck_pct}%"))
             .font(FONT_MONO_BOLD)
             .size(TEXT_SM)
             .style(theme::accent_text),
-        text("of normal volume").size(TEXT_SM),
+        text("of normal volume")
+            .size(TEXT_SM)
+            .style(theme::muted_text),
     ]
     .spacing(SP_1)
     .align_y(Alignment::Center);
@@ -591,10 +683,8 @@ fn view_loudness_section(settings: &AppSettings) -> Element<'_, Message> {
         .width(Length::Fill)
         .center();
 
-    container(column![header, label_row, duck_slider, timings, hint].spacing(SP_2))
-        .width(Length::Fill)
-        .padding(SP_4)
-        .style(theme::card_container)
+    column![label_row, duck_slider, timings, hint]
+        .spacing(SP_1)
         .into()
 }
 
@@ -610,6 +700,107 @@ mod tests {
         status_dot_tone,
     };
     use crate::theme::StatusDotTone;
+
+    #[test]
+    fn status_keeps_trigger_names_separate_from_diagnostics_and_test_guidance() {
+        use super::{AppIconCache, ControlsViewState, TargetVolume};
+        let settings = AppSettings {
+            enabled: true,
+            ..AppSettings::default()
+        };
+        let one = std::collections::HashSet::from([ProcessName::new("brave").expect("valid")]);
+        let mut view = ControlsViewState {
+            settings: &settings,
+            duck_state: DuckState::Ducked,
+            reason: "brave (-7 dB ≥ -48 dB)",
+            active_triggers: &one,
+            target_volume: TargetVolume::Measured(0.05),
+            discovered_apps: &[],
+            icon_cache: &AppIconCache::default(),
+            target_input: settings.target_process_name.as_str(),
+            target_picker_open: false,
+        };
+        assert_eq!(view.status_hint(), "Triggered by brave");
+        assert_eq!(view.test_blocker(), Some("Wait for normal volume to test."));
+        let mut two = one.clone();
+        two.insert(ProcessName::new("Studio").expect("valid"));
+        view.active_triggers = &two;
+        assert_eq!(view.status_hint(), "2 active triggers");
+        view.target_volume = TargetVolume::NoSession;
+        assert_eq!(view.status_hint(), "Start music playback");
+        view.target_volume = TargetVolume::Measured(0.05);
+        view.duck_state = DuckState::Holding;
+        assert_eq!(view.status_hint(), "Waiting to restore volume");
+        view.duck_state = DuckState::Releasing;
+        assert_eq!(view.status_hint(), "Restoring volume");
+        view.reason = "manual test";
+        assert_eq!(view.status_hint(), "Test in progress");
+
+        let music_only = AppSettings {
+            trigger_processes: vec![
+                ProcessName::new(settings.target_process_name.as_str().to_ascii_lowercase())
+                    .expect("valid"),
+            ],
+            ..settings.clone()
+        };
+        view.settings = &music_only;
+        view.duck_state = DuckState::Normal;
+        view.reason = "";
+        assert_eq!(view.status_hint(), "Select a trigger app");
+        let with_trigger = AppSettings {
+            trigger_processes: vec![
+                music_only.target_process_name.clone(),
+                ProcessName::new("Call").expect("valid"),
+            ],
+            ..settings.clone()
+        };
+        view.settings = &with_trigger;
+        assert_eq!(view.status_hint(), "Waiting for a trigger");
+    }
+
+    #[test]
+    fn preview_requires_an_applied_target_with_a_confirmed_session_and_idle_engine() {
+        use super::{AppIconCache, ControlsViewState, TargetVolume};
+        let settings = AppSettings::default();
+        let mut view = ControlsViewState {
+            settings: &settings,
+            duck_state: DuckState::Normal,
+            reason: "",
+            active_triggers: &std::collections::HashSet::new(),
+            target_volume: TargetVolume::Checking,
+            discovered_apps: &[],
+            icon_cache: &AppIconCache::default(),
+            target_input: settings.target_process_name.as_str(),
+            target_picker_open: false,
+        };
+        assert!(view.test_blocker().is_some());
+        view.target_volume = TargetVolume::NoSession;
+        assert_eq!(view.test_blocker(), Some("Play music in the app to test."));
+        view.target_volume = TargetVolume::Unavailable;
+        assert!(view.test_blocker().is_some());
+        view.target_volume = TargetVolume::Measured(0.60);
+        assert_eq!(view.test_blocker(), None);
+        view.target_input = "AnotherPlayer";
+        assert!(view.test_blocker().is_some());
+        view.target_input = settings.target_process_name.as_str();
+        for state in [
+            DuckState::Ducking,
+            DuckState::Ducked,
+            DuckState::Holding,
+            DuckState::Releasing,
+            DuckState::Disabled,
+        ] {
+            view.duck_state = state;
+            assert!(view.test_blocker().is_some(), "{state:?}");
+        }
+        view.duck_state = DuckState::Normal;
+        let disabled = AppSettings {
+            enabled: false,
+            ..settings.clone()
+        };
+        view.settings = &disabled;
+        assert_eq!(view.test_blocker(), Some("Turn on Auto ducking to test."));
+    }
 
     #[test]
     fn discover_apps_filters_system_sounds_dedups_merges_and_sorts() {
@@ -695,11 +886,52 @@ mod tests {
 
         let rows = build_trigger_rows(&settings, &discovered);
         assert_eq!(rows.len(), 2, "target app must be excluded");
-        assert_eq!(rows[0].process_name.as_str(), "chrome");
-        assert_eq!(rows[0].label, "Google Chrome (chrome)");
-        assert!(!rows[0].selected, "chrome is not configured as a trigger");
-        assert_eq!(rows[1].process_name.as_str(), "FL64");
-        assert!(rows[1].selected, "FL64 is configured as a trigger");
+        assert_eq!(rows[0].process_name.as_str(), "FL64");
+        assert!(rows[0].selected && rows[0].missing);
+        assert_eq!(rows[1].process_name.as_str(), "chrome");
+        assert_eq!(rows[1].label, "Google Chrome");
+        assert!(!rows[1].selected && !rows[1].missing);
+    }
+
+    #[test]
+    fn trigger_names_distinguish_idle_sessions_and_duplicate_display_names() {
+        let app = |process: &str, display: &str| DiscoveredApp {
+            process_name: ProcessName::new(process).expect("valid"),
+            display_name: display.to_owned(),
+            exe_path: None,
+            has_active_session: false,
+        };
+        let apps = [
+            app("msedgewebview2", "msedgewebview2"),
+            app("alpha", "Browser"),
+            app("beta", "Browser"),
+        ];
+        let settings = AppSettings {
+            trigger_processes: vec![apps[0].process_name.clone()],
+            ..AppSettings::default()
+        };
+        let rows = build_trigger_rows(&settings, &apps);
+        assert!(rows[0].selected && !rows[0].missing);
+        assert_eq!(rows[0].label, "WebView2");
+        assert_eq!(rows[1].label, "alpha");
+        assert_eq!(rows[2].label, "beta");
+    }
+
+    #[test]
+    fn release_hint_respects_the_meter_floor_and_saved_threshold() {
+        for (threshold_db, hint) in [
+            (-48.0, "Releases below -51 dB"),
+            (-24.5, "Releases below -27.5 dB"),
+            (-54.0, "Releases below -57 dB"),
+            (-57.0, "Releases when inactive"),
+            (-60.0, "Releases when inactive"),
+        ] {
+            let settings = AppSettings {
+                threshold_db,
+                ..AppSettings::default()
+            };
+            assert_eq!(super::release_hint(&settings), hint);
+        }
     }
 
     #[test]

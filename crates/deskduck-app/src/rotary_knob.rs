@@ -1,6 +1,6 @@
 //! Rotary timing controls for Attack, Hold and Release.
 
-mod focus;
+use iced::advanced::widget::operation::Focusable;
 
 use deskduck_core::AppSettings;
 use iced::advanced::mouse::{Click, click};
@@ -13,6 +13,7 @@ use iced::{
 };
 
 use crate::app::Message;
+use crate::focus_canvas::Focus;
 use crate::theme::{
     ACCENT, BORDER_COLOR, FONT_MONO_BOLD, FONT_UI, SP_1, SP_2, TEXT_FAINT, TEXT_MUTED,
     TEXT_PRIMARY, TEXT_XS,
@@ -65,7 +66,7 @@ pub(crate) fn knob(timing: Timing, ms: u32) -> Element<'static, Message> {
     .padding([SP_2, SP_1])
     .align_x(Alignment::Center)
     .width(Fill);
-    stack![labels, focus::canvas(caption, knob)].into()
+    stack![labels, crate::focus_canvas::canvas(Some(caption), knob)].into()
 }
 
 struct RotaryKnob {
@@ -93,7 +94,8 @@ impl RotaryKnob {
     fn change(&self, steps: f64) -> Action<Message> {
         match self.changed_ms(steps) {
             Some(ms) => Action::publish(Message::SetTiming(self.timing, ms)).and_capture(),
-            None => Action::capture(),
+            // A wheel event at the limit can still clear the keyboard outline.
+            None => Action::request_redraw().and_capture(),
         }
     }
 }
@@ -113,7 +115,7 @@ fn snap(steps: f64) -> u16 {
 struct State {
     drag: Option<Drag>,
     last_click: Option<Click>,
-    focused: bool,
+    focus: Focus,
     modifiers: keyboard::Modifiers,
 }
 
@@ -125,6 +127,21 @@ impl State {
         } else {
             Action::request_redraw()
         })
+    }
+}
+
+impl Focusable for State {
+    fn is_focused(&self) -> bool {
+        self.focus.is_focused()
+    }
+
+    fn focus(&mut self) {
+        self.focus.focus();
+    }
+
+    fn unfocus(&mut self) {
+        self.focus.unfocus();
+        self.last_click = None;
     }
 }
 
@@ -148,9 +165,10 @@ impl canvas::Program<Message> for RotaryKnob {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 let Some(position) = cursor.position_over(bounds) else {
                     state.last_click = None;
-                    return std::mem::take(&mut state.focused).then(Action::request_redraw);
+                    return (std::mem::take(&mut state.focus) == Focus::Keyboard)
+                        .then(Action::request_redraw);
                 };
-                state.focused = true;
+                state.focus = Focus::Pointer;
                 let click = Click::new(position, mouse::Button::Left, state.last_click);
                 state.last_click = Some(click);
                 if click.kind() == click::Kind::Double {
@@ -185,7 +203,7 @@ impl canvas::Program<Message> for RotaryKnob {
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: Key::Named(name),
                 ..
-            }) if state.focused => {
+            }) if state.is_focused() => {
                 let current = f64::from(self.steps);
                 let page = f64::from(STEPS) / 10.0;
                 Some(self.change(match name {
@@ -213,7 +231,13 @@ impl canvas::Program<Message> for RotaryKnob {
             Event::Mouse(mouse::Event::WheelScrolled { delta }) if cursor.is_over(bounds) => {
                 let (mouse::ScrollDelta::Lines { y, .. } | mouse::ScrollDelta::Pixels { y, .. }) =
                     *delta;
-                (y != 0.0).then(|| self.change(f64::from(self.steps) + 2.0 * f64::from(y.signum())))
+                if y == 0.0 {
+                    return None;
+                }
+                if state.is_focused() {
+                    state.focus = Focus::Pointer;
+                }
+                Some(self.change(f64::from(self.steps) + 2.0 * f64::from(y.signum())))
             }
             _ => None,
         }
@@ -286,7 +310,7 @@ impl canvas::Program<Message> for RotaryKnob {
             stroke.with_color(TEXT_PRIMARY).with_width(3.0),
         );
         frame.fill(&Path::circle(center, 4.0), TEXT_PRIMARY);
-        if state.focused {
+        if state.focus == Focus::Keyboard {
             let outline = Path::rounded_rectangle(
                 Point::new(SP_1, SP_1),
                 iced::Size::new(bounds.width - 2.0 * SP_1, bounds.height - 2.0 * SP_1),

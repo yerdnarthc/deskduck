@@ -49,7 +49,6 @@ pub(crate) const TEXT_XS: f32 = 13.0;
 pub(crate) const TEXT_SM: f32 = 14.0;
 pub(crate) const TEXT_BASE: f32 = 15.0;
 pub(crate) const TEXT_XL: f32 = 22.0;
-pub(crate) const TEXT_TITLE: f32 = 26.0;
 
 // Gruvbox Dark palette + #FAAC43 amber accent
 pub(crate) const BG_HARD: Color = iced::color!(0x001D_2021);
@@ -57,6 +56,7 @@ pub(crate) const BG_BASE: Color = iced::color!(0x0028_2828);
 pub(crate) const SURFACE: Color = iced::color!(0x003C_3836);
 pub(crate) const SURFACE_RAISED: Color = iced::color!(0x0050_4945);
 pub(crate) const BORDER_COLOR: Color = iced::color!(0x0066_5C54);
+pub(crate) const CONTROL_EDGE: Color = iced::color!(0x0082_7467);
 pub(crate) const TEXT_PRIMARY: Color = iced::color!(0x00EB_DBB2);
 pub(crate) const TEXT_MUTED: Color = iced::color!(0x00A8_9984);
 pub(crate) const TEXT_FAINT: Color = iced::color!(0x0092_8374);
@@ -67,6 +67,8 @@ pub(crate) const ACCENT_SOFT: Color = iced::color!(0x00FA_AC43, 0.18);
 pub(crate) const ACCENT_SOFT_BORDER: Color = iced::color!(0x00FA_AC43, 0.35);
 pub(crate) const DANGER: Color = iced::color!(0x00FB_4934);
 pub(crate) const SUCCESS: Color = iced::color!(0x00B8_BB26);
+pub(crate) const SUCCESS_SOFT: Color = iced::color!(0x00B8_BB26, 0.12);
+pub(crate) const SUCCESS_SOFT_BORDER: Color = iced::color!(0x00B8_BB26, 0.35);
 
 /// Whether a tab button represents the currently active tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,6 +82,17 @@ pub(crate) enum TabHighlight {
 pub(crate) enum SessionRowHighlight {
     Normal,
     CausingDuck,
+    DuckedTarget,
+}
+
+impl SessionRowHighlight {
+    /// Muted text loses contrast against the tinted session backgrounds.
+    pub(crate) const fn secondary_text(self) -> Color {
+        match self {
+            Self::Normal => TEXT_MUTED,
+            Self::CausingDuck | Self::DuckedTarget => TEXT_PRIMARY,
+        }
+    }
 }
 
 /// Visual tone for the Status Hero indicator dot.
@@ -111,37 +124,6 @@ pub(crate) fn gruvbox_theme() -> Theme {
 pub(crate) fn header_bar_container(_theme: &Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(BG_HARD)),
-        border: Border {
-            color: SURFACE,
-            width: 1.0,
-            radius: Radius::new(0.0),
-        },
-        ..container::Style::default()
-    }
-}
-
-pub(crate) fn hero_container(_theme: &Theme) -> container::Style {
-    // Keep Shadow::default() (transparent): iced_tiny_skia 0.14.1 draws shadows
-    // without a clip_mask, causing unclipped darkening on scroll and partial repaints.
-    container::Style {
-        background: Some(Background::Color(SURFACE)),
-        border: Border {
-            color: BORDER_COLOR,
-            width: 1.0,
-            radius: Radius::new(8.0),
-        },
-        ..container::Style::default()
-    }
-}
-
-pub(crate) fn card_container(_theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(SURFACE)),
-        border: Border {
-            color: SURFACE_RAISED,
-            width: 1.0,
-            radius: Radius::new(8.0),
-        },
         ..container::Style::default()
     }
 }
@@ -158,40 +140,26 @@ pub(crate) fn list_box_container(_theme: &Theme) -> container::Style {
     }
 }
 
-pub(crate) fn table_header_container(_theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(SURFACE)),
-        border: Border {
-            color: SURFACE_RAISED,
-            width: 1.0,
-            radius: Radius::new(6.0),
-        },
-        ..container::Style::default()
-    }
-}
-
 pub(crate) fn session_row_container(
     highlight: SessionRowHighlight,
 ) -> impl Fn(&Theme) -> container::Style {
-    move |_theme: &Theme| match highlight {
-        SessionRowHighlight::CausingDuck => container::Style {
-            background: Some(Background::Color(ACCENT_SOFT)),
-            border: Border {
-                color: ACCENT_SOFT_BORDER,
-                width: 1.0,
-                radius: Radius::new(4.0),
-            },
-            ..container::Style::default()
+    let (background, color) = match highlight {
+        SessionRowHighlight::CausingDuck => {
+            (Some(Background::Color(ACCENT_SOFT)), ACCENT_SOFT_BORDER)
+        }
+        SessionRowHighlight::DuckedTarget => {
+            (Some(Background::Color(SUCCESS_SOFT)), SUCCESS_SOFT_BORDER)
+        }
+        SessionRowHighlight::Normal => (None, Color::TRANSPARENT),
+    };
+    move |_theme: &Theme| container::Style {
+        background,
+        border: Border {
+            color,
+            width: 1.0,
+            radius: Radius::new(4.0),
         },
-        SessionRowHighlight::Normal => container::Style {
-            background: None,
-            border: Border {
-                color: Color::TRANSPARENT,
-                width: 1.0,
-                radius: Radius::new(4.0),
-            },
-            ..container::Style::default()
-        },
+        ..container::Style::default()
     }
 }
 
@@ -245,12 +213,6 @@ pub(crate) fn faint_text(_theme: &Theme) -> text::Style {
     }
 }
 
-pub(crate) fn section_header_text(_theme: &Theme) -> text::Style {
-    text::Style {
-        color: Some(TEXT_MUTED),
-    }
-}
-
 pub(crate) fn tab_button(
     highlight: TabHighlight,
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
@@ -273,9 +235,7 @@ pub(crate) fn tab_button(
                 (SURFACE, TEXT_PRIMARY, BORDER_COLOR)
             }
             (TabHighlight::Inactive, button::Status::Disabled) => (BG_HARD, TEXT_FAINT, SURFACE),
-            (TabHighlight::Inactive, button::Status::Active) => {
-                (SURFACE, TEXT_MUTED, SURFACE_RAISED)
-            }
+            (TabHighlight::Inactive, button::Status::Active) => (BG_HARD, TEXT_MUTED, BG_HARD),
         };
         button::Style {
             background: Some(Background::Color(bg)),
@@ -293,10 +253,10 @@ pub(crate) fn tab_button(
 
 pub(crate) fn primary_button(_theme: &Theme, status: button::Status) -> button::Style {
     let (bg, text_color, border_color) = match status {
-        button::Status::Active => (ACCENT, BG_HARD, ACCENT),
+        button::Status::Active => (BG_BASE, ACCENT, ACCENT),
         button::Status::Hovered => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),
         button::Status::Pressed => (ACCENT_PRESSED, BG_HARD, ACCENT_PRESSED),
-        button::Status::Disabled => (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR),
+        button::Status::Disabled => (BG_HARD, TEXT_MUTED, SURFACE_RAISED),
     };
     button::Style {
         background: Some(Background::Color(bg)),
@@ -355,7 +315,7 @@ pub(crate) fn power_toggler(_theme: &Theme, status: toggler::Status) -> toggler:
     let (background, foreground, border_color) = match status {
         toggler::Status::Active { is_toggled: true } => (ACCENT, BG_HARD, ACCENT),
         toggler::Status::Hovered { is_toggled: true } => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),
-        toggler::Status::Active { is_toggled: false } => (BG_HARD, TEXT_MUTED, BORDER_COLOR),
+        toggler::Status::Active { is_toggled: false } => (SURFACE_RAISED, TEXT_PRIMARY, TEXT_MUTED),
         toggler::Status::Hovered { is_toggled: false } => (SURFACE_RAISED, TEXT_PRIMARY, ACCENT),
         toggler::Status::Disabled { is_toggled: true } => {
             (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR)
@@ -376,52 +336,43 @@ pub(crate) fn power_toggler(_theme: &Theme, status: toggler::Status) -> toggler:
 }
 
 pub(crate) fn app_text_input(_theme: &Theme, status: text_input::Status) -> text_input::Style {
-    let (bg, border_color, value) = match status {
-        text_input::Status::Active => (BG_HARD, BORDER_COLOR, TEXT_PRIMARY),
-        text_input::Status::Hovered => (BG_HARD, TEXT_MUTED, TEXT_PRIMARY),
-        text_input::Status::Focused { .. } => (BG_HARD, ACCENT, TEXT_PRIMARY),
-        text_input::Status::Disabled => (SURFACE, SURFACE_RAISED, TEXT_FAINT),
+    let (bg, value) = match status {
+        text_input::Status::Active | text_input::Status::Focused { .. } => (BG_HARD, TEXT_PRIMARY),
+        text_input::Status::Hovered => (SURFACE, TEXT_PRIMARY),
+        text_input::Status::Disabled => (SURFACE, TEXT_FAINT),
     };
     text_input::Style {
         background: Background::Color(bg),
         border: Border {
-            color: border_color,
-            width: 1.0,
+            color: ACCENT,
+            width: if matches!(status, text_input::Status::Focused { .. }) {
+                1.0
+            } else {
+                0.0
+            },
             radius: Radius::new(6.0),
         },
         icon: TEXT_MUTED,
-        placeholder: TEXT_FAINT,
+        placeholder: TEXT_MUTED,
         value,
         selection: iced::color!(0x00FA_AC43, 0.35),
     }
 }
 
 pub(crate) fn app_checkbox(_theme: &Theme, status: checkbox::Status) -> checkbox::Style {
-    let (bg, icon_color, border_color, text_color) = match status {
-        checkbox::Status::Active { is_checked: true } => (ACCENT, BG_HARD, ACCENT, TEXT_PRIMARY),
-        checkbox::Status::Hovered { is_checked: true } => {
-            (ACCENT_HOVER, BG_HARD, ACCENT_HOVER, TEXT_PRIMARY)
-        }
-        checkbox::Status::Active { is_checked: false } => {
-            (BG_BASE, TEXT_PRIMARY, BORDER_COLOR, TEXT_PRIMARY)
-        }
-        checkbox::Status::Hovered { is_checked: false } => {
-            (SURFACE_RAISED, TEXT_PRIMARY, ACCENT, TEXT_PRIMARY)
-        }
-        checkbox::Status::Disabled { is_checked: true } => {
-            (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR, TEXT_FAINT)
-        }
-        checkbox::Status::Disabled { is_checked: false } => {
-            (BG_BASE, TEXT_FAINT, SURFACE_RAISED, TEXT_FAINT)
-        }
+    let (bg, icon_color, text_color) = match status {
+        checkbox::Status::Active { is_checked: true } => (ACCENT, BG_HARD, TEXT_PRIMARY),
+        checkbox::Status::Hovered { is_checked: true } => (ACCENT_HOVER, BG_HARD, TEXT_PRIMARY),
+        checkbox::Status::Active { is_checked: false } => (CONTROL_EDGE, BG_HARD, TEXT_PRIMARY),
+        checkbox::Status::Hovered { is_checked: false } => (TEXT_MUTED, BG_HARD, TEXT_PRIMARY),
+        checkbox::Status::Disabled { .. } => (SURFACE_RAISED, TEXT_FAINT, TEXT_FAINT),
     };
     checkbox::Style {
         background: Background::Color(bg),
         icon_color,
         border: Border {
-            color: border_color,
-            width: 1.0,
             radius: Radius::new(4.0),
+            ..Border::default()
         },
         text_color: Some(text_color),
     }
@@ -455,7 +406,7 @@ pub(crate) fn app_slider(_theme: &Theme, status: slider::Status) -> slider::Styl
         rail: slider::Rail {
             backgrounds: (
                 Background::Color(fill_color),
-                Background::Color(SURFACE_RAISED),
+                Background::Color(CONTROL_EDGE),
             ),
             width: 4.0,
             border: Border {
@@ -515,14 +466,102 @@ pub(crate) fn app_scrollable(theme: &Theme, status: scrollable::Status) -> scrol
 
 #[cfg(test)]
 mod tests {
-    use iced::widget::{button, scrollable};
+    use iced::Background;
+    use iced::widget::{button, checkbox, scrollable, slider, text_input};
 
     use super::{
-        SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, card_container,
-        dropdown_row_button, gruvbox_theme, header_bar_container, hero_container,
-        list_box_container, primary_button, secondary_button, session_row_container,
-        status_dot_style, tab_button, table_header_container,
+        SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, dropdown_row_button,
+        gruvbox_theme, header_bar_container, list_box_container, primary_button, secondary_button,
+        session_row_container, status_dot_style, tab_button,
     };
+
+    #[test]
+    fn session_details_and_readings_keep_text_contrast_on_tinted_rows() {
+        let theme = gruvbox_theme();
+        for (highlight, reading) in [
+            (SessionRowHighlight::Normal, super::TEXT_PRIMARY),
+            (SessionRowHighlight::CausingDuck, super::ACCENT),
+            (SessionRowHighlight::DuckedTarget, super::SUCCESS),
+        ] {
+            let base = super::BG_BASE;
+            // The Windows renderer blends the translucent row over the table
+            // before drawing the PID, state, level, role and expanded details.
+            let surface = match session_row_container(highlight)(&theme).background {
+                None => base,
+                Some(Background::Color(tint)) => iced::Color::from_rgb(
+                    base.r + (tint.r - base.r) * tint.a,
+                    base.g + (tint.g - base.g) * tint.a,
+                    base.b + (tint.b - base.b) * tint.a,
+                ),
+                Some(Background::Gradient(_)) => panic!("expected a flat session background"),
+            };
+            for ink in [highlight.secondary_text(), super::TEXT_PRIMARY, reading] {
+                let ratio = ink.relative_contrast(surface);
+                assert!(
+                    ratio >= 4.5,
+                    "{highlight:?} text {ink:?} on {surface:?}: {ratio}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn music_field_only_draws_an_outline_on_focus() {
+        let theme = gruvbox_theme();
+        for status in [
+            text_input::Status::Active,
+            text_input::Status::Hovered,
+            text_input::Status::Disabled,
+        ] {
+            assert_eq!(super::app_text_input(&theme, status).border.width, 0.0);
+        }
+        for is_hovered in [false, true] {
+            let style = super::app_text_input(&theme, text_input::Status::Focused { is_hovered });
+            assert!(style.border.width >= 1.0);
+            assert!(style.border.color.relative_contrast(super::BG_BASE) >= 3.0);
+        }
+    }
+
+    #[test]
+    fn borderless_checkboxes_keep_three_to_one_contrast() {
+        let theme = gruvbox_theme();
+        for is_checked in [false, true] {
+            for status in [
+                checkbox::Status::Active { is_checked },
+                checkbox::Status::Hovered { is_checked },
+            ] {
+                let style = super::app_checkbox(&theme, status);
+                assert_eq!(style.border.width, 0.0);
+                let Background::Color(fill) = style.background else {
+                    panic!("expected a solid checkbox background");
+                };
+                for surface in [super::BG_HARD, super::BG_BASE] {
+                    let ratio = fill.relative_contrast(surface);
+                    assert!(ratio >= 3.0, "checkbox {status:?} on {surface:?}: {ratio}");
+                }
+                if is_checked {
+                    assert!(style.icon_color.relative_contrast(fill) >= 3.0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn unfilled_tracks_keep_three_to_one_contrast() {
+        let theme = gruvbox_theme();
+        for status in [
+            slider::Status::Active,
+            slider::Status::Hovered,
+            slider::Status::Dragged,
+        ] {
+            let rail = super::app_slider(&theme, status).rail;
+            let Background::Color(track) = rail.backgrounds.1 else {
+                panic!("expected a solid slider track");
+            };
+            let ratio = track.relative_contrast(super::BG_BASE);
+            assert!(ratio >= 3.0, "slider {status:?}: {ratio}");
+        }
+    }
 
     #[test]
     fn all_styles_keep_transparent_shadows() {
@@ -538,19 +577,14 @@ mod tests {
             "header_bar_container",
             header_bar_container(&theme).shadow.color.a,
         );
-        assert_no_shadow("hero_container", hero_container(&theme).shadow.color.a);
-        assert_no_shadow("card_container", card_container(&theme).shadow.color.a);
         assert_no_shadow(
             "list_box_container",
             list_box_container(&theme).shadow.color.a,
         );
-        assert_no_shadow(
-            "table_header_container",
-            table_header_container(&theme).shadow.color.a,
-        );
         for highlight in [
             SessionRowHighlight::Normal,
             SessionRowHighlight::CausingDuck,
+            SessionRowHighlight::DuckedTarget,
         ] {
             assert_no_shadow(
                 "session_row_container",

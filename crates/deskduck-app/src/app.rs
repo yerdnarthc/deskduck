@@ -5,14 +5,16 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use deskduck_audio::{AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState};
+use deskduck_audio::{
+    AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState, TargetSessionVolume, TargetVolume,
+};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
 use iced::futures::Stream;
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::futures::stream;
 use iced::keyboard::{self, Key, Modifiers, key::Named};
 use iced::widget::{
-    Space, button, column, container, image, operation, row, scrollable, text, tooltip,
+    Space, button, column, container, image, operation, row, scrollable, text, toggler,
 };
 use iced::window::raw_window_handle::RawWindowHandle;
 use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, widget, window};
@@ -20,21 +22,23 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::{ProcessStatus::K32EmptyWorkingSet, Threading::GetCurrentProcess};
 
 use crate::app_icons::AppIconCache;
+use crate::compact_name::{Name, details};
 use crate::controls::{
     ControlsViewState, DiscoveredApp, commit_target_input, discover_apps, percent_to_duck_factor,
     reveal_focus, snap_threshold_db, view_controls,
 };
 use crate::dark_mode;
-use crate::help::view_help;
+use crate::help::{HelpTopic, help_scroll_id, view_help};
 use crate::log_view::{
     LogViewState, MAX_LOG_LINES, format_log_entry, local_time_hms, push_log_line, view_log,
 };
+use crate::page_scroll::PageScroll;
 use crate::rotary_knob::Timing;
-use crate::sessions::{SessionsViewState, apply_meter_updates, view_sessions};
-use crate::shutdown::ShutdownCoordinator;
-use crate::theme::{
-    self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_SM, TEXT_TITLE, TEXT_XS, TabHighlight,
+use crate::sessions::{
+    SESSION_LIST, SessionLayout, SessionsViewState, apply_meter_updates, view_sessions,
 };
+use crate::shutdown::ShutdownCoordinator;
+use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TabHighlight};
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 
 const DEFAULT_WINDOW_WIDTH: f32 = 520.0;
@@ -59,6 +63,10 @@ pub(crate) enum Message {
     Daemon(DaemonEvent),
     WindowCloseRequested(window::Id),
     WindowClosed(window::Id),
+    WindowResized(window::Id, Size),
+    ToggleSessionDetails,
+    ScrollPage(PageScroll, widget::Id),
+    SelectHelpTopic(HelpTopic),
     SelectTab(Tab),
     ToggleEnabled,
     TestDuck,
@@ -112,7 +120,8 @@ pub(crate) struct DeskDuckApp {
     settings: AppSettings,
     duck_state: DuckState,
     reason: String,
-    current_volume: f32,
+    target_volume: TargetVolume,
+    target_session_volumes: Vec<TargetSessionVolume>,
     device_name: String,
     sessions: Vec<AudioSessionSnapshot>,
     active_triggers: HashSet<ProcessName>,
@@ -124,8 +133,11 @@ pub(crate) struct DeskDuckApp {
     target_input: String,
     target_picker_open: bool,
     active_tab: Tab,
+    help_topic: HelpTopic,
     meter_demand: MeterDemand,
     main_window: Option<window::Id>,
+    window_width: f32,
+    session_details: bool,
     tray: Option<TrayController>,
     coordinator: Arc<ShutdownCoordinator>,
     icon_rgba: Arc<(Vec<u8>, u32, u32)>,
@@ -133,6 +145,18 @@ pub(crate) struct DeskDuckApp {
 }
 
 impl DeskDuckApp {
+    fn select_help_topic(&mut self, topic: HelpTopic) -> Task<Message> {
+        self.help_topic = topic;
+        operation::snap_to(help_scroll_id(), scrollable::RelativeOffset::START)
+    }
+
+    fn select_tab(&mut self, tab: Tab) -> Task<Message> {
+        self.active_tab = tab;
+        self.target_picker_open = false;
+        self.sync_meter_demand();
+        self.snap_log_if_needed()
+    }
+
     pub(crate) fn boot(config: BootConfig) -> (Self, Task<Message>) {
         let icon_rgba = Arc::new(decode_embedded_icon());
         let logo_handle = image::Handle::from_rgba(icon_rgba.1, icon_rgba.2, icon_rgba.0.clone());
@@ -162,7 +186,8 @@ impl DeskDuckApp {
             settings: config.settings,
             duck_state: initial_state,
             reason: String::new(),
-            current_volume: 1.0,
+            target_volume: TargetVolume::Checking,
+            target_session_volumes: Vec::new(),
             device_name: String::new(),
             sessions: Vec::new(),
             active_triggers: HashSet::new(),
@@ -174,8 +199,11 @@ impl DeskDuckApp {
             target_input,
             target_picker_open: false,
             active_tab: Tab::Controls,
+            help_topic: HelpTopic::default(),
             meter_demand: MeterDemand::Idle,
             main_window: Some(id),
+            window_width: DEFAULT_WINDOW_WIDTH,
+            session_details: false,
             tray,
             coordinator: config.coordinator,
             icon_rgba,
@@ -204,17 +232,19 @@ impl DeskDuckApp {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::WindowCloseRequested(id) => self.handle_window_close_requested(id),
+            Message::WindowResized(id, size) => self.handle_window_resize(id, size),
+            Message::ScrollPage(scroll, id) => scroll.task(id),
+            Message::SelectHelpTopic(topic) => self.select_help_topic(topic),
+            Message::ToggleSessionDetails => {
+                self.session_details = !self.session_details;
+                Task::none()
+            }
             Message::WindowClosed(id) => self.handle_window_closed(id),
             Message::Daemon(DaemonEvent::ShowWindow) => self.open_or_focus_window(),
             Message::Daemon(DaemonEvent::TrayAction(action)) => self.handle_tray_action(action),
             Message::Daemon(DaemonEvent::SessionEnding) => self.exit_cleanly(),
             Message::Daemon(DaemonEvent::Audio(event)) => self.handle_audio_event(event),
-            Message::SelectTab(tab) => {
-                self.active_tab = tab;
-                self.target_picker_open = false;
-                self.sync_meter_demand();
-                self.snap_log_if_needed()
-            }
+            Message::SelectTab(tab) => self.select_tab(tab),
             Message::ToggleEnabled => {
                 self.toggle_enabled();
                 Task::none()
@@ -289,6 +319,7 @@ impl DeskDuckApp {
                 Task::none()
             }
             Message::CloseOverlays => {
+                self.session_details = false;
                 self.target_picker_open = false;
                 Task::none()
             }
@@ -297,16 +328,15 @@ impl DeskDuckApp {
         }
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "iced::daemon::subscription requires fn(&State) -> Subscription<Message>"
-    )]
     pub(crate) fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             Subscription::run(daemon_event_stream).map(Message::Daemon),
             window::close_requests().map(Message::WindowCloseRequested),
+            window::resize_events().map(|(id, size)| Message::WindowResized(id, size)),
             window::close_events().map(Message::WindowClosed),
-            keyboard::listen().filter_map(handle_keyboard_event),
+            keyboard::listen()
+                .with(self.active_tab)
+                .filter_map(handle_keyboard_event),
         ])
     }
 
@@ -320,7 +350,8 @@ impl DeskDuckApp {
                     settings: &self.settings,
                     duck_state: self.duck_state,
                     reason: &self.reason,
-                    current_volume: self.current_volume,
+                    active_triggers: &self.active_triggers,
+                    target_volume: self.target_volume,
                     discovered_apps: &self.discovered_apps,
                     icon_cache: &self.icon_cache,
                     target_input: &self.target_input,
@@ -330,9 +361,18 @@ impl DeskDuckApp {
             }
             Tab::Sessions => {
                 let view_state = SessionsViewState {
+                    session_volumes: &self.target_session_volumes,
+                    layout: if self.session_details {
+                        SessionLayout::Details
+                    } else {
+                        SessionLayout::for_width(self.window_width)
+                    },
                     sessions: &self.sessions,
                     settings: &self.settings,
                     active_triggers: &self.active_triggers,
+                    target_volume: self.target_volume,
+                    duck_state: self.duck_state,
+                    reason: &self.reason,
                     icon_cache: &self.icon_cache,
                 };
                 view_sessions(&view_state)
@@ -345,7 +385,7 @@ impl DeskDuckApp {
                 };
                 view_log(&view_state)
             }
-            Tab::Help => view_help(),
+            Tab::Help => view_help(self.help_topic),
         };
 
         let root = column![header, tab_bar, body]
@@ -359,29 +399,37 @@ impl DeskDuckApp {
     }
 
     fn view_header(&self) -> Element<'_, Message> {
-        let logo = image(self.logo_handle.clone()).width(38.0).height(38.0);
-        let device_subtitle = if self.device_name.trim().is_empty() {
-            "Output: detecting...".to_owned()
+        let logo = image(self.logo_handle.clone()).width(32.0).height(32.0);
+        let device = self.device_name.trim();
+        let output = if device.is_empty() {
+            Name::Output("Detecting output...".to_owned()).view()
         } else {
-            format!("Output: {}", self.device_name)
+            details(Name::Output(device.to_owned()).view(), device.to_owned())
         };
 
-        let title_col = column![
-            text("DeskDuck")
-                .font(FONT_UI_BOLD)
-                .size(TEXT_TITLE)
-                .style(theme::accent_text),
-            text(device_subtitle).size(TEXT_XS).style(theme::muted_text),
-        ]
-        .spacing(SP_1);
-
-        let header_row = row![logo, title_col]
+        let identity = column![text("DeskDuck").font(FONT_UI_BOLD).size(TEXT_BASE), output]
+            .width(Length::Fill);
+        let power = toggler(self.settings.enabled)
+            .label(if self.settings.enabled {
+                "Auto ducking on"
+            } else {
+                "Auto ducking off"
+            })
+            .font(FONT_UI_BOLD)
+            .text_size(TEXT_BASE)
+            // Reserve both label widths so toggling cannot shift the switch or reflow the device.
+            .width(192.0)
+            .size(32.0)
+            .spacing(SP_2)
+            .on_toggle(|_| Message::ToggleEnabled)
+            .style(theme::power_toggler);
+        let power = crate::power_switch::focusable(power.into());
+        let header_row = row![logo, identity, power]
             .spacing(SP_3)
             .align_y(Alignment::Center);
-
         container(header_row)
             .width(Length::Fill)
-            .padding([SP_3, SP_4])
+            .padding(iced::Padding::from([SP_1, SP_4]).right(SP_3))
             .style(theme::header_bar_container)
             .into()
     }
@@ -395,24 +443,15 @@ impl DeskDuckApp {
         let sessions_label = format!("Sessions ({active_sessions})");
         let log_label = format!("Log ({})", self.log_lines.len());
 
-        let help_tab = tooltip(
-            tab_button("?".to_owned(), Tab::Help, self.active_tab),
-            container(text("Help: how to use DeskDuck").size(TEXT_XS))
-                .padding([SP_1, SP_2])
-                .style(theme::card_container),
-            tooltip::Position::Bottom,
-        );
-
         let tabs = row![
             tab_button("Controls".to_owned(), Tab::Controls, self.active_tab),
             tab_button(sessions_label, Tab::Sessions, self.active_tab),
             tab_button(log_label, Tab::Log, self.active_tab),
             Space::new().width(Length::Fill),
-            help_tab,
+            tab_button("Help".to_owned(), Tab::Help, self.active_tab),
         ]
-        .spacing(SP_2)
+        .spacing(SP_1)
         .align_y(Alignment::Center);
-
         container(tabs)
             .width(Length::Fill)
             .padding([SP_2, SP_4])
@@ -430,6 +469,13 @@ impl DeskDuckApp {
         } else {
             self.exit_cleanly()
         }
+    }
+
+    fn handle_window_resize(&mut self, id: window::Id, size: Size) -> Task<Message> {
+        if self.main_window == Some(id) {
+            self.window_width = size.width;
+        }
+        Task::none()
     }
 
     fn handle_window_closed(&mut self, id: window::Id) -> Task<Message> {
@@ -469,15 +515,24 @@ impl DeskDuckApp {
 
     fn handle_audio_event(&mut self, event: AudioEvent) -> Task<Message> {
         match event {
+            AudioEvent::TargetVolumeChanged {
+                target,
+                volume,
+                sessions,
+            } => {
+                if target == self.settings.target_process_name {
+                    self.target_volume = volume;
+                    self.target_session_volumes = sessions;
+                }
+            }
             AudioEvent::StateChanged {
                 state,
                 reason,
-                current_volume,
                 active_triggers,
+                ..
             } => {
                 self.duck_state = state;
                 self.reason = reason;
-                self.current_volume = current_volume;
                 self.active_triggers = active_triggers.into_iter().collect();
                 if let Some(tray) = self.tray.as_ref() {
                     tray.update_tooltip(self.duck_state, &self.reason);
@@ -504,6 +559,8 @@ impl DeskDuckApp {
                     self.settings.target_process_name != updated.target_process_name;
                 self.settings = updated;
                 if target_changed {
+                    self.target_volume = TargetVolume::Checking;
+                    self.target_session_volumes.clear();
                     self.target_input = self.settings.target_process_name.as_str().to_owned();
                 }
                 if let Some(tray) = self.tray.as_ref() {
@@ -534,9 +591,13 @@ impl DeskDuckApp {
     }
 
     fn commit_target_process(&mut self, process_name: ProcessName) {
-        self.target_input = process_name.as_str().to_owned();
-        if self.settings.target_process_name != process_name {
-            self.settings.target_process_name = process_name;
+        if apply_target_selection(
+            &mut self.settings.target_process_name,
+            &mut self.target_input,
+            process_name,
+        ) {
+            self.target_volume = TargetVolume::Checking;
+            self.target_session_volumes.clear();
             self.persist_and_apply_settings();
         }
     }
@@ -581,6 +642,7 @@ impl DeskDuckApp {
         } else {
             let (id, open_task) = window::open(main_window_settings(&self.icon_rgba));
             self.main_window = Some(id);
+            self.window_width = DEFAULT_WINDOW_WIDTH;
             self.sync_meter_demand();
             open_task
                 .then(|opened_id| window::run(opened_id, tint_iced_window))
@@ -640,21 +702,71 @@ fn tab_button(label: String, tab: Tab, active: Tab) -> Element<'static, Message>
         .into()
 }
 
-fn handle_keyboard_event(event: keyboard::Event) -> Option<Message> {
-    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+fn apply_target_selection(
+    current: &mut ProcessName,
+    input: &mut String,
+    selected: ProcessName,
+) -> bool {
+    let changed = *current != selected;
+    if changed {
+        *current = selected;
+    }
+    // Process identity ignores case, but the editor compares the displayed spelling.
+    current.as_str().clone_into(input);
+    changed
+}
+
+fn handle_keyboard_event((active, event): (Tab, keyboard::Event)) -> Option<Message> {
+    let keyboard::Event::KeyPressed {
+        key,
+        modifiers,
+        repeat,
+        ..
+    } = event
+    else {
         return None;
     };
     match key {
+        Key::Character(c) if active == Tab::Help && modifiers == Modifiers::CTRL && !repeat => {
+            HelpTopic::from_shortcut(c.as_str()).map(Message::SelectHelpTopic)
+        }
+        Key::Character(c)
+            if active == Tab::Sessions
+                && modifiers == Modifiers::CTRL
+                && !repeat
+                && c.as_str().eq_ignore_ascii_case("i") =>
+        {
+            Some(Message::ToggleSessionDetails)
+        }
         Key::Named(Named::Escape) => Some(Message::CloseOverlays),
-        Key::Named(Named::Tab) => {
-            if modifiers.contains(Modifiers::SHIFT) {
-                Some(Message::FocusPrevious)
-            } else {
-                Some(Message::FocusNext)
-            }
+        Key::Named(Named::Tab) => Some(tab_action(active, modifiers)),
+        Key::Named(named) if modifiers.is_empty() => {
+            let id = match active {
+                Tab::Help => help_scroll_id(),
+                Tab::Sessions => widget::Id::new(SESSION_LIST),
+                _ => return None,
+            };
+            PageScroll::from_key(named).map(|scroll| Message::ScrollPage(scroll, id))
         }
         _ => None,
     }
+}
+
+fn tab_action(active: Tab, modifiers: Modifiers) -> Message {
+    let reverse = modifiers.contains(Modifiers::SHIFT);
+    if !modifiers.contains(Modifiers::CTRL) {
+        return if reverse {
+            Message::FocusPrevious
+        } else {
+            Message::FocusNext
+        };
+    }
+    Message::SelectTab(match (active, reverse) {
+        (Tab::Controls, false) | (Tab::Log, true) => Tab::Sessions,
+        (Tab::Sessions, false) | (Tab::Help, true) => Tab::Log,
+        (Tab::Log, false) | (Tab::Controls, true) => Tab::Help,
+        (Tab::Help, false) | (Tab::Sessions, true) => Tab::Controls,
+    })
 }
 
 fn tint_iced_window(window: &dyn window::Window) {
@@ -700,6 +812,53 @@ mod tests {
 
     use super::{WindowPresence, compute_meter_demand};
     use crate::tray::Tab;
+
+    #[test]
+    fn applying_or_picking_the_same_target_restores_its_saved_spelling() {
+        use super::{ProcessName, apply_target_selection, commit_target_input};
+        let mut current = commit_target_input("Spotify");
+        let mut input = "spotify".to_owned();
+        let typed = commit_target_input(&input);
+        let picked = ProcessName::new("SPOTIFY.exe").expect("valid picker name");
+        for selection in [typed, picked] {
+            assert!(!apply_target_selection(&mut current, &mut input, selection));
+            assert_eq!(input, "Spotify");
+            assert_eq!(current.as_str(), input);
+        }
+        assert!(apply_target_selection(
+            &mut current,
+            &mut input,
+            commit_target_input("Music.exe")
+        ));
+        assert_eq!(current.as_str(), "Music");
+        assert_eq!(input, "Music");
+    }
+
+    #[test]
+    fn tab_shortcuts_wrap_in_navigation_order() {
+        use super::{Message, Modifiers, tab_action};
+        for (from, to) in [
+            (Tab::Controls, Tab::Sessions),
+            (Tab::Sessions, Tab::Log),
+            (Tab::Log, Tab::Help),
+            (Tab::Help, Tab::Controls),
+        ] {
+            assert!(
+                matches!(tab_action(from, Modifiers::CTRL), Message::SelectTab(tab) if tab == to)
+            );
+            assert!(
+                matches!(tab_action(to, Modifiers::CTRL | Modifiers::SHIFT), Message::SelectTab(tab) if tab == from)
+            );
+        }
+        assert!(matches!(
+            tab_action(Tab::Controls, Modifiers::empty()),
+            Message::FocusNext
+        ));
+        assert!(matches!(
+            tab_action(Tab::Controls, Modifiers::SHIFT),
+            Message::FocusPrevious
+        ));
+    }
 
     #[test]
     fn meter_demand_is_active_only_when_window_open_on_sessions_tab() {

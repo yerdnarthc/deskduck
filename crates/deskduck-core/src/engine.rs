@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use crate::{AppSettings, ProcessName, TriggerMode};
 
 const RAMP_TICK_INTERVAL: Duration = Duration::from_millis(25);
-const HYSTERESIS_DB: f64 = 3.0;
 const TEST_HOLD_DURATION: Duration = Duration::from_millis(400);
 const RECONCILE_NORMAL_EPSILON: f32 = 0.005;
 const RECONCILE_DUCKED_EPSILON: f32 = 0.02;
@@ -309,14 +308,29 @@ impl DuckEngine {
         } else {
             String::new()
         };
+        // Worker readings can arrive in any order. Both lists are deduplicated.
+        let triggers_changed = active_triggers.len() != self.active_triggers.len()
+            || active_triggers
+                .iter()
+                .any(|name| !self.active_triggers.contains(name));
         self.active_triggers = active_triggers;
 
+        let before_transition = actions.len();
         self.reconcile_pending_restore(now, target, &reason, actions);
 
         if should_duck {
             self.apply_should_duck(now, target, reason, actions);
         } else {
             self.apply_should_not_duck(now, actions);
+        }
+
+        // A handoff can leave the phase unchanged, with no ramp tick to notify observers.
+        if triggers_changed
+            && !actions[before_transition..]
+                .iter()
+                .any(|action| matches!(action, EngineAction::StateChanged { .. }))
+        {
+            self.emit_state_changed(actions);
         }
     }
 
@@ -474,7 +488,7 @@ impl DuckEngine {
                 .collect();
         }
 
-        let release_threshold = self.settings.threshold_db - HYSTERESIS_DB;
+        let release_threshold = self.settings.release_threshold_db();
         for r in &matching {
             if !r.is_active {
                 if self.level_latched.remove(&r.name) {

@@ -52,6 +52,9 @@ pub(crate) enum InternalEvent {
     Command(AudioCommand),
     DefaultDeviceChanged,
     SessionCreated,
+    SessionVolumeChanged {
+        session_id: String,
+    },
     SessionStateChanged {
         session_id: String,
         state: SessionState,
@@ -203,6 +206,10 @@ impl IAudioSessionEvents_Impl for SessionEventsHandler_Impl {
         _newmute: windows::core::BOOL,
         _eventcontext: *const GUID,
     ) -> windows::core::Result<()> {
+        // Re-read on the worker so a queued callback cannot replay an older ramp step.
+        let _ = self.tx.send(InternalEvent::SessionVolumeChanged {
+            session_id: self.session_id.clone(),
+        });
         Ok(())
     }
 

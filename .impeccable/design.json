@@ -1,0 +1,448 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T08:01:02.565Z",
+  "title": "Design System: DeskDuck",
+  "extensions": {
+    "colorMeta": {
+      "BG_HARD": {
+        "role": "neutral",
+        "displayName": "BG_HARD",
+        "canonical": "#1D2021",
+        "tonalRamp": [
+          "#0A0B0C",
+          "#222425",
+          "#404344",
+          "#5D6162",
+          "#808485",
+          "#A1A5A7",
+          "#C8CBCC",
+          "#EEEEEF"
+        ]
+      },
+      "BG_BASE": {
+        "role": "background",
+        "displayName": "BG_BASE",
+        "canonical": "#282828",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#242424",
+          "#424242",
+          "#606060",
+          "#838383",
+          "#A4A4A4",
+          "#CACACA",
+          "#EEEEEE"
+        ]
+      },
+      "SURFACE": {
+        "role": "neutral",
+        "displayName": "SURFACE",
+        "canonical": "#3C3836",
+        "tonalRamp": [
+          "#0C0B0A",
+          "#262322",
+          "#45413F",
+          "#645F5D",
+          "#878280",
+          "#A8A3A1",
+          "#CDCAC8",
+          "#EFEEEE"
+        ]
+      },
+      "SURFACE_RAISED": {
+        "role": "neutral",
+        "displayName": "SURFACE_RAISED",
+        "canonical": "#504945",
+        "tonalRamp": [
+          "#0D0B09",
+          "#282320",
+          "#48413D",
+          "#665F5B",
+          "#89817D",
+          "#ABA39E",
+          "#CFC9C6",
+          "#F0EEED"
+        ]
+      },
+      "BORDER_COLOR": {
+        "role": "neutral",
+        "displayName": "BORDER_COLOR",
+        "canonical": "#665C54",
+        "tonalRamp": [
+          "#0E0A08",
+          "#29231D",
+          "#4A4039",
+          "#685E56",
+          "#8C8178",
+          "#ADA299",
+          "#D0C9C3",
+          "#F0EEEC"
+        ]
+      },
+      "CONTROL_EDGE": {
+        "role": "neutral",
+        "displayName": "CONTROL_EDGE",
+        "canonical": "#827467",
+        "tonalRamp": [
+          "#0F0A06",
+          "#2B2218",
+          "#4D4032",
+          "#6C5E4F",
+          "#8F8071",
+          "#B1A292",
+          "#D3C9BE",
+          "#F1EEEA"
+        ]
+      },
+      "TEXT_PRIMARY": {
+        "role": "text",
+        "displayName": "TEXT_PRIMARY",
+        "canonical": "#EBDBB2",
+        "tonalRamp": [
+          "#0F0B01",
+          "#2D2307",
+          "#4E411C",
+          "#6D5F3A",
+          "#91825C",
+          "#B3A37C",
+          "#D4CAB0",
+          "#F1EEE6"
+        ]
+      },
+      "TEXT_MUTED": {
+        "role": "neutral",
+        "displayName": "TEXT_MUTED",
+        "canonical": "#A89984",
+        "tonalRamp": [
+          "#0F0A05",
+          "#2C2215",
+          "#4D402D",
+          "#6C5E4B",
+          "#8F816C",
+          "#B1A28D",
+          "#D3C9BB",
+          "#F1EEE9"
+        ]
+      },
+      "TEXT_FAINT": {
+        "role": "neutral",
+        "displayName": "TEXT_FAINT",
+        "canonical": "#928374",
+        "tonalRamp": [
+          "#0F0A06",
+          "#2B2218",
+          "#4D4032",
+          "#6C5E4F",
+          "#8F8071",
+          "#B1A292",
+          "#D3C9BE",
+          "#F1EEEA"
+        ]
+      },
+      "ACCENT": {
+        "role": "primary",
+        "displayName": "ACCENT",
+        "canonical": "#FAAC43",
+        "tonalRamp": [
+          "#1B0400",
+          "#441200",
+          "#702B00",
+          "#934C00",
+          "#BA7000",
+          "#DE921E",
+          "#F2C086",
+          "#FCECDA"
+        ]
+      },
+      "ACCENT_HOVER": {
+        "role": "accent",
+        "displayName": "ACCENT_HOVER",
+        "canonical": "#FABD2F",
+        "tonalRamp": [
+          "#190600",
+          "#3F1800",
+          "#6A3300",
+          "#8B5300",
+          "#B17700",
+          "#D49900",
+          "#EBC57B",
+          "#F9EDD7"
+        ]
+      },
+      "ACCENT_PRESSED": {
+        "role": "accent",
+        "displayName": "ACCENT_PRESSED",
+        "canonical": "#D79921",
+        "tonalRamp": [
+          "#190500",
+          "#401700",
+          "#6A3200",
+          "#8B5200",
+          "#B17500",
+          "#D5971E",
+          "#ECC386",
+          "#F9EDDA"
+        ]
+      },
+      "ACCENT_SOFT": {
+        "role": "accent",
+        "displayName": "ACCENT_SOFT",
+        "canonical": "#FAAC432E",
+        "tonalRamp": [
+          "#1B04002E",
+          "#4412002E",
+          "#702B002E",
+          "#934C002E",
+          "#BA70002E",
+          "#DE921E2E",
+          "#F2C0862E",
+          "#FCECDA2E"
+        ]
+      },
+      "ACCENT_SOFT_BORDER": {
+        "role": "accent",
+        "displayName": "ACCENT_SOFT_BORDER",
+        "canonical": "#FAAC4359",
+        "tonalRamp": [
+          "#1B040059",
+          "#44120059",
+          "#702B0059",
+          "#934C0059",
+          "#BA700059",
+          "#DE921E59",
+          "#F2C08659",
+          "#FCECDA59"
+        ]
+      },
+      "DANGER": {
+        "role": "danger",
+        "displayName": "DANGER",
+        "canonical": "#FB4934",
+        "tonalRamp": [
+          "#280000",
+          "#5E0000",
+          "#950000",
+          "#BD0000",
+          "#E93522",
+          "#FF5F48",
+          "#FFA693",
+          "#FFE4DD"
+        ]
+      },
+      "SUCCESS": {
+        "role": "success",
+        "displayName": "SUCCESS",
+        "canonical": "#B8BB26",
+        "tonalRamp": [
+          "#0E0C00",
+          "#292600",
+          "#494600",
+          "#666600",
+          "#898A00",
+          "#AAAD00",
+          "#CDD182",
+          "#EFF1D9"
+        ]
+      },
+      "SUCCESS_SOFT": {
+        "role": "success",
+        "displayName": "SUCCESS_SOFT",
+        "canonical": "#B8BB261F",
+        "tonalRamp": [
+          "#0E0C001F",
+          "#2926001F",
+          "#4946001F",
+          "#6666001F",
+          "#898A001F",
+          "#AAAD001F",
+          "#CDD1821F",
+          "#EFF1D91F"
+        ]
+      },
+      "SUCCESS_SOFT_BORDER": {
+        "role": "success",
+        "displayName": "SUCCESS_SOFT_BORDER",
+        "canonical": "#B8BB2659",
+        "tonalRamp": [
+          "#0E0C0059",
+          "#29260059",
+          "#49460059",
+          "#66660059",
+          "#898A0059",
+          "#AAAD0059",
+          "#CDD18259",
+          "#EFF1D959"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "state": {
+        "displayName": "state",
+        "purpose": "Current ducking state"
+      },
+      "heading": {
+        "displayName": "heading",
+        "purpose": "Group labels and app name"
+      },
+      "field": {
+        "displayName": "field",
+        "purpose": "Target input"
+      },
+      "body": {
+        "displayName": "body",
+        "purpose": "App names and Help paragraphs"
+      },
+      "action": {
+        "displayName": "action",
+        "purpose": "Tabs, Test Duck and Clear"
+      },
+      "caption": {
+        "displayName": "caption",
+        "purpose": "Hints and output device"
+      },
+      "column": {
+        "displayName": "column",
+        "purpose": "Session headers and roles"
+      },
+      "meter": {
+        "displayName": "meter",
+        "purpose": "Session levels and PIDs (expanded stretch)"
+      },
+      "log": {
+        "displayName": "log",
+        "purpose": "Timestamped events (expanded stretch)"
+      },
+      "timing": {
+        "displayName": "timing",
+        "purpose": "Dial values (expanded stretch)"
+      },
+      "setting": {
+        "displayName": "setting",
+        "purpose": "Threshold and duck percentage (expanded stretch)"
+      },
+      "volume": {
+        "displayName": "volume",
+        "purpose": "Live volume (expanded stretch)"
+      }
+    },
+    "shadows": [
+      {
+        "name": "default",
+        "value": "Shadow::default()",
+        "purpose": "Transparent shadow for tiny-skia partial repaints."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "minimum",
+        "value": "380x560"
+      },
+      {
+        "name": "default",
+        "value": "520x720"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Test Duck",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Preview the volume change when ready. Hover over a disabled button for the reason.",
+      "html": "button(text(\"Test Duck\").font(FONT_UI_BOLD).size(TEXT_SM))\n    .padding([SP_2, SP_4])\n    .style(theme::primary_button)\n    .on_press_maybe(blocker.is_none().then_some(Message::TestDuck))",
+      "css": "pub(crate) fn primary_button(_theme: &Theme, status: button::Status) -> button::Style {\n    let (bg, text_color, border_color) = match status {\n        button::Status::Active => (BG_BASE, ACCENT, ACCENT),\n        button::Status::Hovered => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),\n        button::Status::Pressed => (ACCENT_PRESSED, BG_HARD, ACCENT_PRESSED),\n        button::Status::Disabled => (BG_HARD, TEXT_MUTED, SURFACE_RAISED),\n    };\n    button::Style {\n        background: Some(Background::Color(bg)),\n        text_color,\n        border: Border {\n            color: border_color,\n            width: 1.0,\n            radius: Radius::new(6.0),\n        },\n        shadow: Shadow::default(),\n        snap: true,\n    }\n}"
+    },
+    {
+      "name": "Apply",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Commit the target name.",
+      "html": "button(text(\"Apply\").size(TEXT_SM))\n    .padding([SP_2, SP_3])\n    .style(theme::secondary_button)\n    .on_press(Message::TargetInputSubmitted)",
+      "css": "pub(crate) fn secondary_button(_theme: &Theme, status: button::Status) -> button::Style {\n    let (bg, text_color, border_color) = match status {\n        button::Status::Active => (SURFACE_RAISED, TEXT_PRIMARY, BORDER_COLOR),\n        button::Status::Hovered => (BORDER_COLOR, TEXT_PRIMARY, ACCENT),\n        button::Status::Pressed => (SURFACE, TEXT_PRIMARY, BORDER_COLOR),\n        button::Status::Disabled => (SURFACE, TEXT_FAINT, SURFACE_RAISED),\n    };\n    button::Style {\n        background: Some(Background::Color(bg)),\n        text_color,\n        border: Border {\n            color: border_color,\n            width: 1.0,\n            radius: Radius::new(6.0),\n        },\n        shadow: Shadow::default(),\n        snap: true,\n    }\n}"
+    },
+    {
+      "name": "App choice",
+      "kind": "button",
+      "refersTo": "picker-row",
+      "description": "Pick a discovered process.",
+      "html": "button(row_content)\n    .width(Length::Fill)\n    .padding([SP_1, SP_2])\n    .style(theme::dropdown_row_button)\n    .on_press(Message::PickTargetApp(app.process_name.clone()))",
+      "css": "pub(crate) fn dropdown_row_button(_theme: &Theme, status: button::Status) -> button::Style {\n    let (bg, text_color) = match status {\n        button::Status::Active => (Color::TRANSPARENT, TEXT_PRIMARY),\n        button::Status::Hovered => (SURFACE_RAISED, TEXT_PRIMARY),\n        button::Status::Pressed => (BORDER_COLOR, TEXT_PRIMARY),\n        button::Status::Disabled => (Color::TRANSPARENT, TEXT_FAINT),\n    };\n    button::Style {\n        background: Some(Background::Color(bg)),\n        text_color,\n        border: Border {\n            color: Color::TRANSPARENT,\n            width: 0.0,\n            radius: Radius::new(4.0),\n        },\n        shadow: Shadow::default(),\n        snap: true,\n    }\n}"
+    },
+    {
+      "name": "Tab",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Select a view with an explicit active state.",
+      "html": "fn tab_button(label: String, tab: Tab, active: Tab) -> Element<'static, Message> {\n    let highlight = if tab == active {\n        TabHighlight::Active\n    } else {\n        TabHighlight::Inactive\n    };\n    button(text(label).font(FONT_UI_BOLD).size(TEXT_SM))\n        .padding([SP_2, SP_3])\n        .style(theme::tab_button(highlight))\n        .on_press(Message::SelectTab(tab))\n        .into()\n}",
+      "css": "pub(crate) fn tab_button(\n    highlight: TabHighlight,\n) -> impl Fn(&Theme, button::Status) -> button::Style {\n    move |_theme: &Theme, status: button::Status| {\n        let (bg, text_color, border_color) = match (highlight, status) {\n            (TabHighlight::Active, button::Status::Pressed) => {\n                (ACCENT_PRESSED, BG_HARD, ACCENT_PRESSED)\n            }\n            (TabHighlight::Active, button::Status::Hovered) => {\n                (ACCENT_HOVER, BG_HARD, ACCENT_HOVER)\n            }\n            (TabHighlight::Active, button::Status::Disabled) => {\n                (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR)\n            }\n            (TabHighlight::Active, button::Status::Active) => (ACCENT, BG_HARD, ACCENT),\n            (TabHighlight::Inactive, button::Status::Hovered) => {\n                (SURFACE_RAISED, TEXT_PRIMARY, BORDER_COLOR)\n            }\n            (TabHighlight::Inactive, button::Status::Pressed) => {\n                (SURFACE, TEXT_PRIMARY, BORDER_COLOR)\n            }\n            (TabHighlight::Inactive, button::Status::Disabled) => (BG_HARD, TEXT_FAINT, SURFACE),\n            (TabHighlight::Inactive, button::Status::Active) => (BG_HARD, TEXT_MUTED, BG_HARD),\n        };\n        button::Style {\n            background: Some(Background::Color(bg)),\n            text_color,\n            border: Border {\n                color: border_color,\n                width: 1.0,\n                radius: Radius::new(6.0),\n            },\n            shadow: Shadow::default(),\n            snap: true,\n        }\n    }\n}"
+    },
+    {
+      "name": "Music app",
+      "kind": "input",
+      "refersTo": "target-input",
+      "description": "Hover changes the field fill. Focus adds a 1 px ACCENT outline. Enter applies the name.",
+      "html": "text_input(\"Process name, e.g. Spotify\", state.target_input)\n    .id(TARGET_INPUT)\n    .on_input(Message::TargetInputChanged)\n    .on_submit(Message::TargetInputSubmitted)\n    .padding([SP_2, SP_3])\n    .size(TEXT_BASE)\n    .style(theme::app_text_input)\n    .width(Length::Fill)",
+      "css": "pub(crate) fn app_text_input(_theme: &Theme, status: text_input::Status) -> text_input::Style {\n    let (bg, value) = match status {\n        text_input::Status::Active | text_input::Status::Focused { .. } => (BG_HARD, TEXT_PRIMARY),\n        text_input::Status::Hovered => (SURFACE, TEXT_PRIMARY),\n        text_input::Status::Disabled => (SURFACE, TEXT_FAINT),\n    };\n    text_input::Style {\n        background: Background::Color(bg),\n        border: Border {\n            color: ACCENT,\n            width: if matches!(status, text_input::Status::Focused { .. }) {\n                1.0\n            } else {\n                0.0\n            },\n            radius: Radius::new(6.0),\n        },\n        icon: TEXT_MUTED,\n        placeholder: TEXT_MUTED,\n        value,\n        selection: iced::color!(0x00FA_AC43, 0.35),\n    }\n}"
+    },
+    {
+      "name": "Power",
+      "kind": "input",
+      "refersTo": "power-switch",
+      "description": "Toggle ducking from the fixed header on any tab.",
+      "html": "toggler(self.settings.enabled)\n    .label(if self.settings.enabled {\n        \"Auto ducking on\"\n    } else {\n        \"Auto ducking off\"\n    })\n    .font(FONT_UI_BOLD)\n    .text_size(TEXT_BASE)\n    // Reserve both label widths so toggling cannot shift the switch or reflow the device.\n    .width(192.0)\n    .size(32.0)\n    .spacing(SP_2)\n    .on_toggle(|_| Message::ToggleEnabled)\n    .style(theme::power_toggler)",
+      "css": "pub(crate) fn power_toggler(_theme: &Theme, status: toggler::Status) -> toggler::Style {\n    let (background, foreground, border_color) = match status {\n        toggler::Status::Active { is_toggled: true } => (ACCENT, BG_HARD, ACCENT),\n        toggler::Status::Hovered { is_toggled: true } => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),\n        toggler::Status::Active { is_toggled: false } => (SURFACE_RAISED, TEXT_PRIMARY, TEXT_MUTED),\n        toggler::Status::Hovered { is_toggled: false } => (SURFACE_RAISED, TEXT_PRIMARY, ACCENT),\n        toggler::Status::Disabled { is_toggled: true } => {\n            (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR)\n        }\n        toggler::Status::Disabled { is_toggled: false } => (BG_HARD, TEXT_FAINT, SURFACE_RAISED),\n    };\n    toggler::Style {\n        background: Background::Color(background),\n        background_border_width: 1.0,\n        background_border_color: border_color,\n        foreground: Background::Color(foreground),\n        foreground_border_width: 0.0,\n        foreground_border_color: Color::TRANSPARENT,\n        border_radius: Some(Radius::new(999.0)),\n        padding_ratio: 0.12,\n        text_color: Some(TEXT_PRIMARY),\n    }\n}"
+    },
+    {
+      "name": "Trigger",
+      "kind": "input",
+      "refersTo": "trigger-box",
+      "description": "The entire padded choice toggles the borderless checkbox. A dark checkmark on amber shows selection.",
+      "html": "let mut choices = trigger_rows.into_iter().map(|item| {\n    let proc_name = item.process_name;\n    let cb_name = proc_name.clone();\n    let check = checkbox(item.selected)\n        .on_toggle(move |_| Message::ToggleTrigger(cb_name.clone()))\n        .size(16.0)\n        .style(theme::app_checkbox);\n\n    let mut label_row = row![].spacing(SP_2).align_y(Alignment::Center);\n    if let Some(handle) = item\n        .exe_path\n        .as_deref()\n        .and_then(|p| state.icon_cache.get(p))\n    {\n        label_row = label_row.push(image(handle).width(16.0).height(16.0));\n    }\n    let identifier = if item.label.eq_ignore_ascii_case(proc_name.as_str()) {\n        proc_name.as_str().to_owned()\n    } else {\n        format!(\"{} ({})\", item.label, proc_name.as_str())\n    };\n    let mut caption = column![Name::App(item.label).view()];\n    if item.missing {\n        caption = caption.push(text(\"No session\").size(TEXT_XS).style(theme::muted_text));\n    }\n    label_row = label_row.push(caption.width(Length::Fill));\n\n    let item_row = row![check, label_row.width(Length::Fill)]\n        .spacing(SP_2)\n        .align_y(Alignment::Center);\n\n    let choice = mouse_area(\n        container(item_row)\n            .width(Length::Fill)\n            .padding([SP_1, SP_2]),\n    )\n    .on_press(Message::ToggleTrigger(proc_name))\n    .interaction(mouse::Interaction::Pointer);\n    details(choice, identifier)\n});",
+      "css": "pub(crate) fn app_checkbox(_theme: &Theme, status: checkbox::Status) -> checkbox::Style {\n    let (bg, icon_color, text_color) = match status {\n        checkbox::Status::Active { is_checked: true } => (ACCENT, BG_HARD, TEXT_PRIMARY),\n        checkbox::Status::Hovered { is_checked: true } => (ACCENT_HOVER, BG_HARD, TEXT_PRIMARY),\n        checkbox::Status::Active { is_checked: false } => (CONTROL_EDGE, BG_HARD, TEXT_PRIMARY),\n        checkbox::Status::Hovered { is_checked: false } => (TEXT_MUTED, BG_HARD, TEXT_PRIMARY),\n        checkbox::Status::Disabled { .. } => (SURFACE_RAISED, TEXT_FAINT, TEXT_FAINT),\n    };\n    checkbox::Style {\n        background: Background::Color(bg),\n        icon_color,\n        border: Border {\n            radius: Radius::new(4.0),\n            ..Border::default()\n        },\n        text_color: Some(text_color),\n    }\n}"
+    },
+    {
+      "name": "Duck to",
+      "kind": "input",
+      "refersTo": "slider-track",
+      "description": "Set the fraction of normal volume.",
+      "html": "slider(\n    DUCK_MIN_PERCENT..=DUCK_MAX_PERCENT,\n    duck_pct,\n    Message::SetDuckPercent,\n)\n.on_release(Message::PersistSettings)\n.step(1u8)\n.style(theme::app_slider)",
+      "css": "pub(crate) fn app_slider(_theme: &Theme, status: slider::Status) -> slider::Style {\n    let (fill_color, handle_bg, handle_border) = match status {\n        slider::Status::Active => (ACCENT, TEXT_PRIMARY, ACCENT),\n        slider::Status::Hovered => (ACCENT_HOVER, TEXT_PRIMARY, ACCENT_HOVER),\n        slider::Status::Dragged => (ACCENT_PRESSED, ACCENT, TEXT_PRIMARY),\n    };\n    slider::Style {\n        rail: slider::Rail {\n            backgrounds: (\n                Background::Color(fill_color),\n                Background::Color(CONTROL_EDGE),\n            ),\n            width: 4.0,\n            border: Border {\n                color: Color::TRANSPARENT,\n                width: 0.0,\n                radius: Radius::new(2.0),\n            },\n        },\n        handle: slider::Handle {\n            shape: slider::HandleShape::Circle { radius: 7.5 },\n            background: Background::Color(handle_bg),\n            border_width: 2.0,\n            border_color: handle_border,\n        },\n    }\n}"
+    },
+    {
+      "name": "Session row",
+      "kind": "custom",
+      "refersTo": "session-ducking",
+      "description": "Pair playback and detection in two equal columns above the table. Highlight the reduced music app in green as DUCKED. Amber marks each trigger’s loudest active sessions in Audio level mode and all its active sessions in Session activity mode. List music sessions first, triggers next and other apps last. Keep names on one line and show PID from 460 px. Hover for details or use Ctrl+I to expand all rows. Page Up, Page Down, Home and End scroll the list. Show N/A for missing levels and explain it on hover and in details. Use TEXT_PRIMARY for PIDs, inactive states, unavailable levels and expanded details on highlighted rows. Keep text contrast at or above 4.5:1 against the rendered row background. Show Mixed when music session volumes differ. Highlight each reduced session using its own baseline and show its measured volume in details.",
+      "html": "fn view_session_row<'a>(\n    item: SessionRow<'a>,\n    layout: SessionLayout,\n    icon_cache: &AppIconCache,\n    reduction: Reduction,\n    volume: Option<&TargetSessionVolume>,\n) -> Element<'a, Message> {\n    let icon_widget: Element<'a, Message> = item\n        .exe_path\n        .and_then(|path| icon_cache.get(path))\n        .map_or_else(\n            || Space::new().width(16.0).height(16.0).into(),\n            |handle| image(handle).width(16.0).height(16.0).into(),\n        );\n\n    let icon_cell = container(icon_widget)\n        .width(ICON_COL_WIDTH)\n        .align_y(Alignment::Center);\n\n    let highlight = reduction.highlight(&item, volume.and_then(|reading| reading.lowered_from));\n    let secondary = highlight.secondary_text();\n    let state_text = match item.state {\n        SessionState::Active => text(\"Active\")\n            .size(TEXT_XS)\n            .wrapping(text::Wrapping::None)\n            .width(STATE_COL_WIDTH),\n        SessionState::Inactive => text(\"Inactive\")\n            .size(TEXT_XS)\n            .wrapping(text::Wrapping::None)\n            .color(secondary)\n            .width(STATE_COL_WIDTH),\n        SessionState::Expired => text(\"Expired\")\n            .size(TEXT_XS)\n            .wrapping(text::Wrapping::None)\n            .style(theme::faint_text)\n            .width(STATE_COL_WIDTH),\n    };\n\n    let unavailable = item.level_text.is_none();\n    let level_widget = view_level(item.level_text, highlight);\n\n    let role_widget = text(role_display_label(item.role, highlight))\n        .font(FONT_UI_BOLD)\n        .size(TEXT_XS)\n        .wrapping(text::Wrapping::None)\n        .width(ROLE_COL_WIDTH);\n    let role_widget = match item.role {\n        SessionRole::Trigger => role_widget.style(theme::accent_text),\n        SessionRole::Target => role_widget.style(theme::success_text),\n        SessionRole::None => role_widget,\n    };\n\n    let process = if item.label == item.process_name {\n        format!(\"PID {}\", item.pid)\n    } else {\n        format!(\"{}\\nPID {}\", item.process_name, item.pid)\n    };\n    let process = if unavailable {\n        format!(\"{process}\\nLevel unavailable\")\n    } else {\n        process\n    };\n    let process = if let Some(reading) = volume {\n        let label = reading.volume.map_or_else(\n            || \"Volume unavailable\".to_owned(),\n            |value| format!(\"Volume {:.0}%\", value * 100.0),\n        );\n        format!(\"{process}\\n{label}\")\n    } else {\n        process\n    };\n    let app: Element<'a, Message> = if layout == SessionLayout::Details {\n        column![\n            text(item.label)\n                .size(TEXT_SM)\n                .wrapping(text::Wrapping::WordOrGlyph),\n            text(process)\n                .size(TEXT_XS)\n                .color(secondary)\n                .wrapping(text::Wrapping::WordOrGlyph),\n        ]\n        .width(Length::Fill)\n        .into()\n    } else {\n        details(\n            Name::App(item.label.to_owned()).view(),\n            format!(\"{}\\n{process}\", item.label),\n        )\n    };\n    let mut line = row![icon_cell, app];\n    if layout == SessionLayout::Standard {\n        line = line.push(\n            text(item.pid.to_string())\n                .font(FONT_MONO)\n                .size(TEXT_XS)\n                .wrapping(text::Wrapping::None)\n                .color(secondary)\n                .width(PID_COL_WIDTH),\n        );\n    }\n    container(\n        line.push(state_text)\n            .push(level_widget)\n            .push(role_widget)\n            .spacing(SP_1)\n            .align_y(Alignment::Center),\n    )\n    .width(Length::Fill)\n    .padding([SP_1, SP_2])\n    .style(theme::session_row_container(highlight))\n    .into()\n}",
+      "css": "pub(crate) fn session_row_container(\n    highlight: SessionRowHighlight,\n) -> impl Fn(&Theme) -> container::Style {\n    let (background, color) = match highlight {\n        SessionRowHighlight::CausingDuck => {\n            (Some(Background::Color(ACCENT_SOFT)), ACCENT_SOFT_BORDER)\n        }\n        SessionRowHighlight::DuckedTarget => {\n            (Some(Background::Color(SUCCESS_SOFT)), SUCCESS_SOFT_BORDER)\n        }\n        SessionRowHighlight::Normal => (None, Color::TRANSPARENT),\n    };\n    move |_theme: &Theme| container::Style {\n        background,\n        border: Border {\n            color,\n            width: 1.0,\n            radius: Radius::new(4.0),\n        },\n        ..container::Style::default()\n    }\n}"
+    },
+    {
+      "name": "Timing",
+      "kind": "custom",
+      "refersTo": "timing-knob",
+      "description": "Focus, drag and read a timing value.",
+      "html": "pub(crate) fn knob(timing: Timing, ms: u32) -> Element<'static, Message> {\n    let knob = RotaryKnob::new(timing, ms);\n    let caption = match timing {\n        Timing::Attack => \"Attack\",\n        Timing::Hold => \"Hold\",\n        Timing::Release => \"Release\",\n    };\n    let labels = column![\n        Space::new().height(DIAMETER),\n        text(format!(\"{ms} ms\"))\n            .size(TEXT_XS)\n            .wrapping(text::Wrapping::None)\n            .font(FONT_MONO_BOLD)\n            .color(TEXT_PRIMARY),\n        text(caption).size(TEXT_XS).font(FONT_UI).color(TEXT_MUTED),\n    ]\n    .padding([SP_2, SP_1])\n    .align_x(Alignment::Center)\n    .width(Fill);\n    stack![labels, focus::canvas(caption, knob)].into()\n}",
+      "css": "fn draw(\n    &self,\n    state: &State,\n    renderer: &Renderer,\n    _theme: &Theme,\n    bounds: Rectangle,\n    _cursor: mouse::Cursor,\n) -> Vec<Geometry> {\n    let mut frame = Frame::new(renderer, bounds.size());\n    // tiny-skia 0.14 computes damage from path bounds without stroke width.\n    // Include the full canvas so old focus and drag strokes clear completely.\n    frame.fill_rectangle(Point::ORIGIN, bounds.size(), iced::Color::TRANSPARENT);\n    let center = Point::new(bounds.width / 2.0, SP_2 + DIAMETER / 2.0);\n    let radius = DIAMETER.min(bounds.width) / 2.0 - 9.0;\n    // Canvas angles start at 3 o'clock. Rotate the beta's ±135° sweep by -90°.\n    let angle = |fraction: f32| (-225.0 + fraction * 270.0).to_radians();\n    let point = |r: f32, a: f32| Point::new(center.x + r * a.cos(), center.y + r * a.sin());\n    for i in 0..=10_u8 {\n        let a = angle(f32::from(i) / 10.0);\n        let (inner, width) = if i % 5 == 0 { (2.0, 1.6) } else { (4.0, 1.0) };\n        frame.stroke(\n            &Path::line(point(radius + inner, a), point(radius + 7.0, a)),\n            Stroke::default().with_color(TEXT_FAINT).with_width(width),\n        );\n    }\n    let arc = |end| {\n        Path::new(|p| {\n            p.arc(path::Arc {\n                center,\n                radius,\n                start_angle: Radians(angle(0.0)),\n                end_angle: Radians(end),\n            });\n        })\n    };\n    let stroke = Stroke::default().with_line_cap(LineCap::Round);\n    let current = angle(f32::from(self.steps) / f32::from(STEPS));\n    frame.stroke(\n        &arc(angle(1.0)),\n        stroke.with_color(BORDER_COLOR).with_width(6.0),\n    );\n    if self.steps > 0 {\n        frame.stroke(\n            &arc(current),\n            stroke\n                .with_color(ACCENT)\n                .with_width(if state.drag.is_some() { 8.5 } else { 6.0 }),\n        );\n    }\n    frame.stroke(\n        &Path::line(center, point(radius - 9.0, current)),\n        stroke.with_color(TEXT_PRIMARY).with_width(3.0),\n    );\n    frame.fill(&Path::circle(center, 4.0), TEXT_PRIMARY);\n    if state.focus == Focus::Keyboard {\n        let outline = Path::rounded_rectangle(\n            Point::new(SP_1, SP_1),\n            iced::Size::new(bounds.width - 2.0 * SP_1, bounds.height - 2.0 * SP_1),\n            6.0.into(),\n        );\n        frame.stroke(\n            &outline,\n            Stroke::default().with_color(ACCENT).with_width(1.5),\n        );\n    }\n    vec![frame.into_geometry()]\n}"
+    }
+  ],
+  "narrative": {
+    "northStar": "A Windows volume mixer",
+    "overview": "DeskDuck feels familiar to someone adjusting one app while listening to another. The state is the largest text in the window. The reason lines up under the state word. A single Auto ducking switch stays in the upper right on every tab, even when the controls scroll.\n\nKeep feedback quiet and precise. Current volume sits immediately beside Music app. The requested fraction sits beside Duck to. In the [ducked example](docs/screenshots/issue-22/ducked.png), those readings are 20% and 25% respectively. Keeping each number beside its label makes the difference clear.",
+    "keyCharacteristics": [
+      "Flat controls grouped by spacing and changes in tone.",
+      "Visible state words paired with color.",
+      "Stable numeric readouts beside the controls they describe."
+    ],
+    "rules": [],
+    "dos": [
+      "Do keep the current volume and the Duck to percentage separately labeled.",
+      "Do preserve the 16 px content margins across tabs.",
+      "Do check that long names wrap clear of PID and that focused timing values remain visible at 380 × 560."
+    ],
+    "donts": [
+      "Don't wrap each group in a bordered card or add drop shadows.",
+      "Don't use color alone to identify the current state or the session causing a duck.",
+      "Don't shrink the timing controls to fit a long app list. Let the page scroll."
+    ]
+  }
+}

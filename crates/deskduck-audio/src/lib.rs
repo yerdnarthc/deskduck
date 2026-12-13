@@ -64,7 +64,8 @@ pub struct AudioSessionSnapshot {
     pub display_name: String,
     pub exe_path: Option<PathBuf>,
     pub state: SessionState,
-    pub peak_db: f64,
+    /// None until the first valid reading, or while the meter is unavailable.
+    pub peak_db: Option<f64>,
     pub is_system_sounds: bool,
 }
 
@@ -90,10 +91,40 @@ pub(crate) enum AudioCommand {
     Shutdown,
 }
 
+/// Availability of the selected app's session volume, independent of the engine's ramp.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TargetVolume {
+    /// Waiting for the first reading or a new output device.
+    Checking,
+    /// No matching session on this output.
+    NoSession,
+    /// A session was found but its volume could not be confirmed.
+    Unavailable,
+    /// Measured Windows session volume in the range 0..=1.
+    Measured(f32),
+    /// The measured sessions disagree at whole-percent display precision.
+    Mixed,
+}
+
+/// Measured volume for one session of the selected music app.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TargetSessionVolume {
+    pub session_id: String,
+    pub volume: Option<f32>,
+    /// This session's volume before `DeskDuck` first wrote to it, when reduced.
+    pub lowered_from: Option<f32>,
+}
+
 /// Events emitted by the dedicated WASAPI audio worker thread.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub enum AudioEvent {
+    /// A reading for a specific target. Consumers can discard late events after a target edit.
+    TargetVolumeChanged {
+        target: ProcessName,
+        volume: TargetVolume,
+        sessions: Vec<TargetSessionVolume>,
+    },
     /// `DuckEngine` state, reason, volume, or active triggers changed.
     StateChanged {
         state: DuckState,
@@ -107,7 +138,7 @@ pub enum AudioEvent {
         sessions: Vec<AudioSessionSnapshot>,
     },
     /// Fresh 100 ms peak meter readings `(session_id, peak_db)` when [`MeterDemand::Active`].
-    MetersUpdated { levels: Vec<(String, f64)> },
+    MetersUpdated { levels: Vec<(String, Option<f64>)> },
     /// `DuckEngine` requested that updated settings be persisted to disk.
     PersistSettings(AppSettings),
     /// Human-readable diagnostic log line.

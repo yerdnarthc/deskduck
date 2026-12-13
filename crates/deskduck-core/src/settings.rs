@@ -107,6 +107,21 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// Configured triggers that can participate in detection. The music app
+    /// can stay in the saved list for when a different music app is selected.
+    pub fn configured_trigger_apps(&self) -> impl Iterator<Item = &ProcessName> {
+        self.trigger_processes
+            .iter()
+            .filter(|name| *name != &self.target_process_name)
+    }
+
+    /// A latched audio-level trigger clears when its peak falls below this level.
+    #[must_use]
+    pub fn release_threshold_db(&self) -> f64 {
+        const HYSTERESIS_DB: f64 = 3.0;
+        self.threshold_db - HYSTERESIS_DB
+    }
+
     /// Clamps and normalizes all fields in place to match `v1.0.1-beta` invariants.
     pub fn normalize(&mut self) {
         let mut seen = HashSet::new();

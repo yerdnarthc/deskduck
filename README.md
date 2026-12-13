@@ -8,21 +8,21 @@ This branch contains the **Rust 2.0.0-alpha.1** build for Windows x64. For the e
 
 ## Try it
 
-1. Run `DeskDuck.exe`. On **Controls**, pick your music app under **What to duck**, or type its process name with or without `.exe` and click **Apply**.
-2. Play sound in the apps that should interrupt your music. Check them under **When to duck**. A browser trigger covers the whole process, including other tabs.
-3. Turn on **Enabled** and click **Test Duck**. With **Duck to** at 25%, a music session at 80% drops to 20% and returns to 80%.
+1. Run `DeskDuck.exe`. On **Controls**, pick your music app under **Music app**, or type its process name with or without `.exe` and click **Apply**.
+2. Play sound in the apps that should interrupt your music. Check them under **Trigger apps**. Checked apps appear first. **No session** means the app is still selected but has no audio session on this output. Hover over a trigger to see its process name. A browser trigger covers the whole process, including other tabs.
+3. Use the **Auto ducking** switch at the top of any tab to turn ducking on. Click **Test Duck** on Controls. With **Duck to** at 25%, a music session at 80% drops to 20% and returns to 80%.
 4. Close the window to keep monitoring in the tray. Double-click the icon or run the executable again to reopen the same instance. Right-click for shortcuts or **Exit DeskDuck**.
 
 ## Controls
 
-The Gruvbox Dark interface puts controls, live sessions, the event log and help in one window. The screenshots show two views of **Controls** during a test with silent audio sessions.
+**Controls** shows the current state, music volume, trigger apps and timing together. Use **Ctrl+Tab** or **Ctrl+Shift+Tab** to switch tabs. Use **Tab** or **Shift+Tab** to focus **Auto ducking** on any tab and **Space** to switch it on or off. On Controls, Tab also reaches the music app field and the timing knobs. **READY** means the music is at normal volume.
 
 <p>
-  <img src="docs/screenshots/controls.jpg" width="46%" alt="Controls showing DuckMusic15 at 20% while DuckTrigger15 is active">
-  <img src="docs/screenshots/timing.jpg" width="46%" alt="Controls scrolled down to the duck percentage and Attack, Hold and Release knobs">
+  <img src="docs/screenshots/controls.png" width="46%" alt="Controls with ducking on, Audio level selected and all three timing knobs visible">
+  <img src="docs/screenshots/sessions.png" width="46%" alt="Live sessions with Spotify marked as the target">
 </p>
 
-**Session activity** responds whenever Windows marks a trigger session active, even if it is silent. If the music stays quiet, check **Sessions** for an app that keeps its stream open. Switch to **Audio level** to duck only above a threshold. For example, at −27 dBFS the trigger releases 3 dB lower, at −30 dBFS. Watch the live meters to choose a cutoff.
+**Session activity** responds whenever Windows marks a trigger session active, even if it is silent. If the music stays quiet, check **Sessions** for an app that keeps its stream open. Switch to **Audio level** to duck when a trigger reaches the threshold. For example, at −27 dBFS the trigger releases below −30 dBFS. Watch the live meters to choose a cutoff.
 
 | Knob | Default | What it changes |
 | --- | ---: | --- |
@@ -32,7 +32,9 @@ The Gruvbox Dark interface puts controls, live sessions, the event log and help 
 
 Drag vertically, hold Shift for finer adjustments, or use the wheel. With a knob focused, use the arrow keys for small steps, Page Up or Page Down for 10% jumps, and Home or End for the limits. Double-click to reset.
 
-**Sessions** shows app icons, process IDs, session state, level and role. **Log** keeps the last 300 events, including volume recovery decisions. **?** opens the built-in help.
+**Sessions** shows the music app’s measured volume and the detection rule above the live list. Music sessions come first, followed by triggers and other apps. Hover over an app name or press **Ctrl+I** to see full names and process IDs. Use **Page Up** and **Page Down** to scroll through sessions, or **Home** and **End** to jump to either end. **N/A** means the meter is unavailable. Measured silence reads **−60 dB**.
+
+When the measured volume drops, amber highlights each triggering app’s loudest active session in Audio level mode. Exact ties share the highlight. In Session activity mode, every active session of that trigger counts. Each music session changes from **TARGET** to **DUCKED** in green when its measured volume falls below its own starting level. When music sessions have different volumes, the summary shows **Mixed**. Hover over a music session or expand details to see its volume. If the music app has no session, start playback on the selected output. **No trigger session** lists configured apps missing from that output. **Edit triggers** opens Controls. **Log** keeps the last 300 events, including volume recovery decisions. **Help** covers setup, detection modes and volume recovery. See the [redesign measurements](docs/issue-22.md) for the before and after comparison.
 
 ## Settings and volume recovery
 

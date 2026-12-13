@@ -28,12 +28,17 @@ use crate::com::{
 use crate::process::{SessionOrigin, resolve_process_metadata};
 use crate::{
     AudioCommand, AudioEvent, AudioSessionSnapshot, MeterDemand, SILENCE_FLOOR_DB, SessionState,
-    peak_to_db,
+    TargetSessionVolume, TargetVolume, peak_to_db,
 };
 
 const DEVICE_SWITCH_DEBOUNCE: Duration = Duration::from_millis(75);
 const METER_POLL_INTERVAL: Duration = Duration::from_millis(100);
 const NO_DEVICE_NAME: &str = "(none)";
+
+enum VolumeBaseline {
+    Uncaptured,
+    Captured(Option<f32>),
+}
 
 struct TrackedSession {
     session_id: String,
@@ -43,14 +48,29 @@ struct TrackedSession {
     display_name: String,
     exe_path: Option<PathBuf>,
     state: SessionState,
-    peak_db: f64,
+    peak_db: Option<f64>,
     control: IAudioSessionControl2,
     events: IAudioSessionEvents,
     volume: ISimpleAudioVolume,
+    volume_baseline: VolumeBaseline,
     meter: Option<IAudioMeterInformation>,
 }
 
 impl TrackedSession {
+    fn read_peak(&self) -> windows::core::Result<Option<f64>> {
+        let Some(meter) = &self.meter else {
+            return Ok(None);
+        };
+        // SAFETY: the worker owns this cached meter on its MTA thread.
+        let peak = unsafe { meter.GetPeakValue() }?;
+        Ok((peak.is_finite() && peak >= 0.0).then(|| peak_to_db(peak)))
+    }
+
+    fn read_volume(&self) -> windows::core::Result<f32> {
+        // SAFETY: the worker owns this cached ISimpleAudioVolume on its MTA thread.
+        unsafe { self.volume.GetMasterVolume() }
+    }
+
     fn snapshot(&self) -> AudioSessionSnapshot {
         AudioSessionSnapshot {
             session_id: self.session_id.clone(),
@@ -102,6 +122,7 @@ pub(crate) fn run_worker(
         session_notif: None,
         sessions: HashMap::new(),
         engine,
+        last_volume: None,
         meter_demand: MeterDemand::Idle,
         meter_deadline: None,
         device_switch_deadline: None,
@@ -133,6 +154,7 @@ struct AudioWorker {
     session_notif: Option<IAudioSessionNotification>,
     sessions: HashMap<String, TrackedSession>,
     engine: DuckEngine,
+    last_volume: Option<(ProcessName, TargetVolume, Vec<TargetSessionVolume>)>,
     meter_demand: MeterDemand,
     meter_deadline: Option<Instant>,
     device_switch_deadline: Option<Instant>,
@@ -218,6 +240,16 @@ impl AudioWorker {
             }
             InternalEvent::DefaultDeviceChanged => {
                 self.device_switch_deadline = Some(now + DEVICE_SWITCH_DEBOUNCE);
+                self.report_volume(TargetVolume::Checking, Vec::new());
+            }
+            InternalEvent::SessionVolumeChanged { session_id } => {
+                if self
+                    .sessions
+                    .get(&session_id)
+                    .is_some_and(|s| s.process_name == self.engine.settings().target_process_name)
+                {
+                    self.observe_target_volume();
+                }
             }
             InternalEvent::SessionCreated => {
                 let before = self.sessions.len();
@@ -415,14 +447,7 @@ impl AudioWorker {
             if session.state == SessionState::Expired {
                 continue;
             }
-            let Some(meter) = session.meter.as_ref() else {
-                session.peak_db = SILENCE_FLOOR_DB;
-                continue;
-            };
-            // SAFETY: `meter` is a valid cached `IAudioMeterInformation`.
-            if let Ok(peak) = unsafe { meter.GetPeakValue() } {
-                session.peak_db = peak_to_db(peak);
-            }
+            session.peak_db = session.read_peak().ok().flatten();
         }
     }
 
@@ -522,10 +547,11 @@ impl AudioWorker {
             display_name,
             exe_path: meta.exe_path,
             state,
-            peak_db: SILENCE_FLOOR_DB,
+            peak_db: None,
             control,
             events,
             volume,
+            volume_baseline: VolumeBaseline::Uncaptured,
             meter,
         })
     }
@@ -537,7 +563,6 @@ impl AudioWorker {
     }
 
     fn poll_meters(&mut self, now: Instant) {
-        let mut dead_ids = Vec::new();
         let mut invalidated = false;
         let mut levels = Vec::with_capacity(self.sessions.len());
 
@@ -545,38 +570,21 @@ impl AudioWorker {
             if session.state == SessionState::Expired {
                 continue;
             }
-            let Some(meter) = session.meter.as_ref() else {
-                session.peak_db = SILENCE_FLOOR_DB;
-                levels.push((id.clone(), SILENCE_FLOOR_DB));
-                continue;
-            };
-            // SAFETY: `meter` is a valid cached `IAudioMeterInformation`.
-            match unsafe { meter.GetPeakValue() } {
-                Ok(peak) => {
-                    let db = peak_to_db(peak);
-                    session.peak_db = db;
-                    levels.push((id.clone(), db));
-                }
+            session.peak_db = match session.read_peak() {
+                Ok(db) => db,
                 Err(err) if is_device_invalidated(&err) => {
                     invalidated = true;
                     break;
                 }
-                Err(_) => {
-                    dead_ids.push(id.clone());
-                }
-            }
+                // A failed meter read doesn't mean the audio session ended.
+                Err(_) => None,
+            };
+            levels.push((id.clone(), session.peak_db));
         }
 
         if invalidated {
             self.reinitialize_endpoint(now);
             return;
-        }
-
-        if !dead_ids.is_empty() {
-            for id in dead_ids {
-                self.evict_session(&id);
-            }
-            self.emit_sessions_changed();
         }
 
         if self.meter_demand == MeterDemand::Active {
@@ -610,7 +618,12 @@ impl AudioWorker {
                 peak_db: s.peak_db,
             })
             .collect();
-        build_trigger_readings(&inputs, &self.engine.settings().target_process_name)
+        let settings = self.engine.settings();
+        build_trigger_readings(
+            &inputs,
+            &settings.target_process_name,
+            settings.trigger_mode,
+        )
     }
 
     fn build_target_state(&mut self) -> TargetState {
@@ -623,6 +636,7 @@ impl AudioWorker {
             .collect();
 
         if matching_ids.is_empty() {
+            self.report_volume(TargetVolume::NoSession, Vec::new());
             return TargetState::Missing;
         }
 
@@ -634,10 +648,9 @@ impl AudioWorker {
         for id in matching_ids {
             if let Some(session) = self.sessions.get(&id) {
                 if volume.is_none() {
-                    // SAFETY: `session.volume` is a valid cached `ISimpleAudioVolume`.
-                    match unsafe { session.volume.GetMasterVolume() } {
+                    match session.read_volume() {
                         Ok(vol) => {
-                            volume = Some(vol.clamp(0.0, 1.0));
+                            volume = Some(vol);
                             live_ids.push(id);
                         }
                         Err(err) if is_device_invalidated(&err) => {
@@ -656,6 +669,7 @@ impl AudioWorker {
 
         if invalidated {
             self.device_switch_deadline = Some(Instant::now());
+            self.report_volume(TargetVolume::Checking, Vec::new());
             return TargetState::Missing;
         }
 
@@ -667,12 +681,14 @@ impl AudioWorker {
         }
 
         let Some(vol) = volume else {
+            self.report_volume(TargetVolume::Unavailable, Vec::new());
             return TargetState::Missing;
         };
 
+        self.observe_target_volume();
         let signature = build_target_signature(&mut live_ids);
         TargetState::Present {
-            volume: vol,
+            volume: vol.clamp(0.0, 1.0),
             signature,
         }
     }
@@ -704,6 +720,11 @@ impl AudioWorker {
                 }
             }
         }
+        if matches!(self.engine.state(), DuckState::Normal | DuckState::Disabled) {
+            for session in self.sessions.values_mut() {
+                session.volume_baseline = VolumeBaseline::Uncaptured;
+            }
+        }
     }
 
     fn apply_target_volume(&mut self, target: &ProcessName, volume: f32) {
@@ -711,11 +732,19 @@ impl AudioWorker {
         let mut dead_ids = Vec::new();
         let mut invalidated = false;
 
-        for (id, session) in &self.sessions {
+        for (id, session) in &mut self.sessions {
             if session.state == SessionState::Expired || &session.process_name != target {
                 continue;
             }
-            // SAFETY: `session.volume` is a valid cached `ISimpleAudioVolume`.
+            if matches!(session.volume_baseline, VolumeBaseline::Uncaptured) {
+                session.volume_baseline = VolumeBaseline::Captured(
+                    session
+                        .read_volume()
+                        .ok()
+                        .filter(|value| (0.0..=1.0).contains(value)),
+                );
+            }
+            // SAFETY: the worker owns this cached volume interface.
             if let Err(err) = unsafe { session.volume.SetMasterVolume(clamped, ptr::null()) } {
                 if is_device_invalidated(&err) {
                     invalidated = true;
@@ -727,6 +756,7 @@ impl AudioWorker {
 
         if invalidated {
             self.device_switch_deadline = Some(Instant::now() + DEVICE_SWITCH_DEBOUNCE);
+            self.report_volume(TargetVolume::Checking, Vec::new());
             return;
         }
 
@@ -736,9 +766,62 @@ impl AudioWorker {
             }
             self.emit_sessions_changed();
         }
+        self.observe_target_volume();
     }
 
-    fn emit_sessions_changed(&self) {
+    // Keep display reads separate from engine refreshes. In particular, a volume
+    // notification must never start a new duck cycle or trigger another write.
+    fn observe_target_volume(&mut self) {
+        let target = &self.engine.settings().target_process_name;
+        let mut sessions: Vec<_> = self
+            .sessions
+            .values()
+            .filter(|s| s.state != SessionState::Expired && &s.process_name == target)
+            .map(|s| {
+                let volume = s
+                    .read_volume()
+                    .ok()
+                    .filter(|value| (0.0..=1.0).contains(value));
+                let lowered_from = match s.volume_baseline {
+                    VolumeBaseline::Captured(baseline) => lowered_from(volume, baseline),
+                    VolumeBaseline::Uncaptured => None,
+                };
+                TargetSessionVolume {
+                    session_id: s.session_id.clone(),
+                    volume,
+                    lowered_from,
+                }
+            })
+            .collect();
+        sessions.sort_unstable_by(|a, b| a.session_id.cmp(&b.session_id));
+        self.report_volume(summarize_volumes(&sessions), sessions);
+    }
+
+    fn report_volume(&mut self, volume: TargetVolume, mut sessions: Vec<TargetSessionVolume>) {
+        let volume = if self.device_switch_deadline.is_some() {
+            TargetVolume::Checking
+        } else if self.manager.is_none() {
+            TargetVolume::Unavailable
+        } else {
+            volume
+        };
+        if matches!(volume, TargetVolume::Checking) || self.manager.is_none() {
+            sessions.clear();
+        }
+        let target = &self.engine.settings().target_process_name;
+        let report = (target.clone(), volume, sessions);
+        if self.last_volume.as_ref() == Some(&report) {
+            return;
+        }
+        let _ = self.event_tx.send(AudioEvent::TargetVolumeChanged {
+            target: report.0.clone(),
+            volume,
+            sessions: report.2.clone(),
+        });
+        self.last_volume = Some(report);
+    }
+
+    fn emit_sessions_changed(&mut self) {
         let mut snapshots: Vec<AudioSessionSnapshot> = self
             .sessions
             .values()
@@ -820,26 +903,34 @@ pub(crate) fn earliest_deadline(
 pub(crate) struct SessionReadingInput<'a> {
     pub process_name: &'a ProcessName,
     pub state: SessionState,
-    pub peak_db: f64,
+    pub peak_db: Option<f64>,
 }
 
 /// Aggregates per-session readings into one [`TriggerReading`] per process (excluding `target`).
 pub(crate) fn build_trigger_readings(
     sessions: &[SessionReadingInput<'_>],
     target: &ProcessName,
+    mode: TriggerMode,
 ) -> Vec<TriggerReading> {
     let mut grouped: HashMap<&ProcessName, (bool, f64)> = HashMap::new();
     for session in sessions {
         if session.state == SessionState::Expired || session.process_name == target {
             continue;
         }
+        // Missing readings must never trigger at the silence floor. Activity
+        // mode uses the session state independently of the meter.
+        let peak_db = match session.peak_db {
+            Some(db) => db,
+            None if mode == TriggerMode::Activity => SILENCE_FLOOR_DB,
+            None => continue,
+        };
         let entry = grouped
             .entry(session.process_name)
             .or_insert((false, SILENCE_FLOOR_DB));
         if session.state == SessionState::Active {
             entry.0 = true;
-            if session.peak_db > entry.1 {
-                entry.1 = session.peak_db;
+            if peak_db > entry.1 {
+                entry.1 = peak_db;
             }
         }
     }
@@ -860,6 +951,34 @@ pub(crate) fn build_target_signature(session_ids: &mut [String]) -> String {
     session_ids.join("|")
 }
 
+fn lowered_from(volume: Option<f32>, baseline: Option<f32>) -> Option<f32> {
+    baseline.filter(|before| {
+        volume.is_some_and(|now| (now * 100.0).round() < (*before * 100.0).round())
+    })
+}
+
+fn summarize_volumes(sessions: &[TargetSessionVolume]) -> TargetVolume {
+    if sessions.is_empty() {
+        return TargetVolume::NoSession;
+    }
+    let Some(minimum) = sessions
+        .iter()
+        .map(|s| s.volume)
+        .reduce(|a, b| Some(a?.min(b?)))
+        .flatten()
+    else {
+        return TargetVolume::Unavailable;
+    };
+    if sessions.iter().any(|s| {
+        s.volume
+            .is_some_and(|value| (value * 100.0).round() > (minimum * 100.0).round())
+    }) {
+        TargetVolume::Mixed
+    } else {
+        TargetVolume::Measured(minimum)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
@@ -872,6 +991,31 @@ mod tests {
     };
 
     #[test]
+    fn volume_summary_is_order_independent_and_missing_readings_stay_unknown() {
+        use super::{TargetSessionVolume, TargetVolume, lowered_from, summarize_volumes};
+        let make = |id: &str, volume, baseline| TargetSessionVolume {
+            session_id: id.to_owned(),
+            volume,
+            lowered_from: lowered_from(volume, baseline),
+        };
+        let mut readings = [
+            make("quiet", Some(0.25), Some(1.0)),
+            make("untouched", Some(0.5), Some(0.5)),
+        ];
+        assert_eq!(summarize_volumes(&readings), TargetVolume::Mixed);
+        assert_eq!(readings[0].lowered_from, Some(1.0));
+        assert_eq!(readings[1].lowered_from, None);
+        readings.reverse();
+        assert_eq!(summarize_volumes(&readings), TargetVolume::Mixed);
+        readings[0] = make("untouched", Some(0.251), None);
+        assert_eq!(summarize_volumes(&readings), TargetVolume::Measured(0.25));
+        readings[0] = make("untouched", None, Some(0.5));
+        assert_eq!(readings[0].lowered_from, None);
+        assert_eq!(summarize_volumes(&readings), TargetVolume::Unavailable);
+        assert_eq!(summarize_volumes(&[]), TargetVolume::NoSession);
+    }
+
+    #[test]
     fn earliest_deadline_returns_none_or_minimum() {
         assert_eq!(earliest_deadline(None, None, None), None);
         let t0 = Instant::now();
@@ -879,6 +1023,27 @@ mod tests {
         let t2 = t0 + Duration::from_millis(100);
         assert_eq!(earliest_deadline(Some(t2), Some(t0), Some(t1)), Some(t0));
         assert_eq!(earliest_deadline(None, Some(t2), Some(t1)), Some(t1));
+    }
+
+    #[test]
+    fn missing_meter_cannot_trigger_at_the_floor_but_activity_still_counts() {
+        use super::TriggerMode;
+        let target = ProcessName::new("Music").expect("valid");
+        let trigger = ProcessName::new("Call").expect("valid");
+        let mut sessions = [SessionReadingInput {
+            process_name: &trigger,
+            state: SessionState::Active,
+            peak_db: None,
+        }];
+        assert_eq!(
+            build_trigger_readings(&sessions, &target, TriggerMode::Level).len(),
+            0
+        );
+        assert!(build_trigger_readings(&sessions, &target, TriggerMode::Activity)[0].is_active);
+        sessions[0].peak_db = Some(SILENCE_FLOOR_DB);
+        let readings = build_trigger_readings(&sessions, &target, TriggerMode::Level);
+        assert!(readings[0].is_active);
+        assert!((readings[0].peak_db - SILENCE_FLOOR_DB).abs() < f64::EPSILON);
     }
 
     #[test]
@@ -891,31 +1056,31 @@ mod tests {
             SessionReadingInput {
                 process_name: &spotify,
                 state: SessionState::Active,
-                peak_db: -5.0,
+                peak_db: Some(-5.0),
             },
             SessionReadingInput {
                 process_name: &discord,
                 state: SessionState::Inactive,
-                peak_db: -10.0,
+                peak_db: Some(-10.0),
             },
             SessionReadingInput {
                 process_name: &discord,
                 state: SessionState::Active,
-                peak_db: -18.0,
+                peak_db: Some(-18.0),
             },
             SessionReadingInput {
                 process_name: &discord,
                 state: SessionState::Active,
-                peak_db: -12.0,
+                peak_db: Some(-12.0),
             },
             SessionReadingInput {
                 process_name: &chrome,
                 state: SessionState::Inactive,
-                peak_db: -20.0,
+                peak_db: Some(-20.0),
             },
         ];
 
-        let readings = build_trigger_readings(&inputs, &spotify);
+        let readings = build_trigger_readings(&inputs, &spotify, super::TriggerMode::Level);
         assert_eq!(readings.len(), 2);
 
         let discord_reading = readings

@@ -48,7 +48,7 @@ impl From<bool> for EnabledState {
 }
 
 /// Main window tabs reachable from both the top tab strip and the tray menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Tab {
     Controls,
     Sessions,
@@ -83,7 +83,7 @@ pub(crate) fn parse_menu_action(id: &MenuId) -> Option<TrayAction> {
 /// Returns the uppercase status label matching `v1.0.1-beta` (`MainViewModel.StatusText`).
 pub(crate) const fn status_label(state: DuckState) -> &'static str {
     match state {
-        DuckState::Normal => "NORMAL",
+        DuckState::Normal => "READY",
         DuckState::Ducking => "DUCKING",
         DuckState::Ducked => "DUCKED",
         DuckState::Holding => "HOLDING",
@@ -239,7 +239,7 @@ impl TrayController {
         let open_item = MenuItem::with_id(MENU_OPEN_ID, "Open DeskDuck", true, None);
         let enabled_item = CheckMenuItem::with_id(
             MENU_ENABLED_ID,
-            "Enabled",
+            "Auto ducking",
             true,
             initial_enabled == EnabledState::Enabled,
             None,
@@ -359,11 +359,11 @@ mod tests {
     fn tooltip_formats_without_and_with_reason() {
         assert_eq!(
             format_tray_tooltip(DuckState::Normal, ""),
-            "DeskDuck \u{2014} NORMAL"
+            "DeskDuck \u{2014} READY"
         );
         assert_eq!(
             format_tray_tooltip(DuckState::Normal, "   "),
-            "DeskDuck \u{2014} NORMAL"
+            "DeskDuck \u{2014} READY"
         );
         assert_eq!(
             format_tray_tooltip(DuckState::Ducked, "Discord"),
