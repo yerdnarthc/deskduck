@@ -100,8 +100,8 @@ components:
     rounded: "{rounded.control}"
     padding: 8px 16px
     typography: "{typography.action}"
-    backgroundColor: "{colors.SURFACE_RAISED}"
-    textColor: "{colors.TEXT_FAINT}"
+    backgroundColor: "{colors.BG_HARD}"
+    textColor: "{colors.TEXT_MUTED}"
   button-secondary:
     rounded: "{rounded.control}"
     padding: 8px 12px
@@ -362,6 +362,8 @@ Buttons, input and list wells share a 6 px corner radius. Checkboxes, picker row
 ### Navigation and actions
 
 The selected tab uses `BG_HARD` text over `ACCENT`. Test Duck uses an `ACCENT` outline and label at rest, leaving the filled switch prominent. Inactive tabs blend into the header until hover. Test Duck has 8 × 16 px padding, while tabs and secondary actions use 8 × 12 px (vertical × horizontal). Apply, Pick app and Clear use the secondary style. Clear becomes disabled when the log is empty.
+
+Test Duck is available only for an applied music app with a confirmed session volume while ducking is on and idle. When unavailable, use a muted label on `BG_HARD` and show the reason or next action under the state. Replace stale percentages with a short status beside Music app until Windows confirms the new reading.
 
 ### State and app selection
 

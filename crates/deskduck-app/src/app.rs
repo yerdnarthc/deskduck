@@ -5,7 +5,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use deskduck_audio::{AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState};
+use deskduck_audio::{AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState, TargetVolume};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
 use iced::futures::Stream;
 use iced::futures::channel::mpsc::UnboundedReceiver;
@@ -112,7 +112,7 @@ pub(crate) struct DeskDuckApp {
     settings: AppSettings,
     duck_state: DuckState,
     reason: String,
-    current_volume: f32,
+    target_volume: TargetVolume,
     device_name: String,
     sessions: Vec<AudioSessionSnapshot>,
     active_triggers: HashSet<ProcessName>,
@@ -162,7 +162,7 @@ impl DeskDuckApp {
             settings: config.settings,
             duck_state: initial_state,
             reason: String::new(),
-            current_volume: 1.0,
+            target_volume: TargetVolume::Checking,
             device_name: String::new(),
             sessions: Vec::new(),
             active_triggers: HashSet::new(),
@@ -318,7 +318,7 @@ impl DeskDuckApp {
                     settings: &self.settings,
                     duck_state: self.duck_state,
                     reason: &self.reason,
-                    current_volume: self.current_volume,
+                    target_volume: self.target_volume,
                     discovered_apps: &self.discovered_apps,
                     icon_cache: &self.icon_cache,
                     target_input: &self.target_input,
@@ -470,15 +470,19 @@ impl DeskDuckApp {
 
     fn handle_audio_event(&mut self, event: AudioEvent) -> Task<Message> {
         match event {
+            AudioEvent::TargetVolumeChanged { target, volume } => {
+                if target == self.settings.target_process_name {
+                    self.target_volume = volume;
+                }
+            }
             AudioEvent::StateChanged {
                 state,
                 reason,
-                current_volume,
                 active_triggers,
+                ..
             } => {
                 self.duck_state = state;
                 self.reason = reason;
-                self.current_volume = current_volume;
                 self.active_triggers = active_triggers.into_iter().collect();
                 if let Some(tray) = self.tray.as_ref() {
                     tray.update_tooltip(self.duck_state, &self.reason);
@@ -505,6 +509,7 @@ impl DeskDuckApp {
                     self.settings.target_process_name != updated.target_process_name;
                 self.settings = updated;
                 if target_changed {
+                    self.target_volume = TargetVolume::Checking;
                     self.target_input = self.settings.target_process_name.as_str().to_owned();
                 }
                 if let Some(tray) = self.tray.as_ref() {
@@ -537,6 +542,7 @@ impl DeskDuckApp {
     fn commit_target_process(&mut self, process_name: ProcessName) {
         self.target_input = process_name.as_str().to_owned();
         if self.settings.target_process_name != process_name {
+            self.target_volume = TargetVolume::Checking;
             self.settings.target_process_name = process_name;
             self.persist_and_apply_settings();
         }

@@ -90,10 +90,28 @@ pub(crate) enum AudioCommand {
     Shutdown,
 }
 
+/// Availability of the selected app's session volume, independent of the engine's ramp.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TargetVolume {
+    /// Waiting for the first reading or a new output device.
+    Checking,
+    /// No matching session on this output.
+    NoSession,
+    /// A session was found but its volume could not be confirmed.
+    Unavailable,
+    /// Measured Windows session volume in the range 0..=1.
+    Measured(f32),
+}
+
 /// Events emitted by the dedicated WASAPI audio worker thread.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub enum AudioEvent {
+    /// A reading for a specific target. Consumers can discard late events after a target edit.
+    TargetVolumeChanged {
+        target: ProcessName,
+        volume: TargetVolume,
+    },
     /// `DuckEngine` state, reason, volume, or active triggers changed.
     StateChanged {
         state: DuckState,

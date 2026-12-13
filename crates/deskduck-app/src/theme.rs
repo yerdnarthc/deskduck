@@ -244,7 +244,7 @@ pub(crate) fn primary_button(_theme: &Theme, status: button::Status) -> button::
         button::Status::Active => (BG_BASE, ACCENT, ACCENT),
         button::Status::Hovered => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),
         button::Status::Pressed => (ACCENT_PRESSED, BG_HARD, ACCENT_PRESSED),
-        button::Status::Disabled => (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR),
+        button::Status::Disabled => (BG_HARD, TEXT_MUTED, SURFACE_RAISED),
     };
     button::Style {
         background: Some(Background::Color(bg)),

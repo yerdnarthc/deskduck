@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use deskduck_audio::{AudioSessionSnapshot, SessionState};
+use deskduck_audio::{AudioSessionSnapshot, SessionState, TargetVolume};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
 use iced::advanced::widget::{
     self,
@@ -244,11 +244,35 @@ pub(crate) struct ControlsViewState<'a> {
     pub(crate) settings: &'a AppSettings,
     pub(crate) duck_state: DuckState,
     pub(crate) reason: &'a str,
-    pub(crate) current_volume: f32,
+    pub(crate) target_volume: TargetVolume,
     pub(crate) discovered_apps: &'a [DiscoveredApp],
     pub(crate) icon_cache: &'a AppIconCache,
     pub(crate) target_input: &'a str,
     pub(crate) target_picker_open: bool,
+}
+
+impl ControlsViewState<'_> {
+    fn editing_target(&self) -> bool {
+        self.target_input != self.settings.target_process_name.as_str()
+    }
+
+    fn test_blocker(&self) -> Option<&'static str> {
+        if !self.settings.enabled || self.duck_state == DuckState::Disabled {
+            return Some("Turn on ducking to test.");
+        }
+        if self.editing_target() {
+            return Some("Apply the app name to test.");
+        }
+        match self.target_volume {
+            TargetVolume::Checking => Some("Checking the audio session..."),
+            TargetVolume::NoSession => Some("Play music in the app to test."),
+            TargetVolume::Unavailable => Some("Check your audio output."),
+            TargetVolume::Measured(_) if self.duck_state != DuckState::Normal => {
+                Some("Wait for normal volume to test.")
+            }
+            TargetVolume::Measured(_) => None,
+        }
+    }
 }
 
 /// Renders the full `Controls` tab (status, Target picker, Trigger checklist,
@@ -282,12 +306,19 @@ fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
         .spacing(SP_2)
         .align_y(Alignment::Center);
 
-    let reason_str = if state.reason.trim().is_empty() {
-        "Standing by"
-    } else {
-        state.reason.trim()
+    let blocker = state.test_blocker();
+    let reason = match (state.reason.trim(), blocker) {
+        ("", hint) => text(hint.unwrap_or("Standing by")),
+        ("manual test", _)
+            if matches!(state.target_volume, TargetVolume::Measured(_))
+                && !state.editing_target() =>
+        {
+            text("Test in progress")
+        }
+        (reason, None) => text(reason),
+        (reason, Some(hint)) => text(format!("{reason}. {hint}")),
     };
-    let reason_text = text(reason_str)
+    let reason_text = reason
         .wrapping(text::Wrapping::WordOrGlyph)
         .size(TEXT_SM)
         .style(theme::muted_text);
@@ -302,34 +333,42 @@ fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
         button(text("Test Duck").font(FONT_UI_BOLD).size(TEXT_SM))
             .padding([SP_2, SP_4])
             .style(theme::primary_button)
-            .on_press(Message::TestDuck),
+            .on_press_maybe(blocker.is_none().then_some(Message::TestDuck)),
     ]
     .spacing(SP_2)
     .align_y(Alignment::Center)
     .into()
 }
 
+fn view_volume(state: &ControlsViewState<'_>) -> Element<'static, Message> {
+    let label = |s: &'static str| text(s).size(TEXT_SM).style(theme::muted_text);
+    if state.editing_target() {
+        return label("Not applied").into();
+    }
+    match state.target_volume {
+        TargetVolume::Measured(value) => row![
+            label("Current volume"),
+            text(format!("{:.0}%", value * 100.0))
+                .font(FONT_MONO_BOLD)
+                .size(TEXT_BASE)
+                .style(theme::accent_text),
+        ]
+        .spacing(SP_1)
+        .align_y(Alignment::Center)
+        .into(),
+        TargetVolume::Checking => label("Checking...").into(),
+        TargetVolume::NoSession => label("No audio session").into(),
+        TargetVolume::Unavailable => label("Volume unavailable").into(),
+    }
+}
+
 fn view_target_section<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
-    let clamped_vol = if state.current_volume.is_finite() {
-        state.current_volume.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let volume_pct = (clamped_vol * 100.0).round() + 0.0;
-    let volume = row![
-        text("Current volume")
-            .size(TEXT_SM)
-            .style(theme::muted_text),
-        text(format!("{volume_pct:.0}%"))
-            .font(FONT_MONO_BOLD)
-            .size(TEXT_BASE)
-            .style(theme::accent_text),
+    let header = row![
+        text("Music app").font(FONT_UI_BOLD).size(TEXT_BASE),
+        view_volume(state)
     ]
-    .spacing(SP_1)
+    .spacing(SP_4)
     .align_y(Alignment::Center);
-    let header = row![text("Music app").font(FONT_UI_BOLD).size(TEXT_BASE), volume]
-        .spacing(SP_4)
-        .align_y(Alignment::Center);
     let picker_label = if state.target_picker_open {
         "Hide apps"
     } else {
@@ -588,6 +627,49 @@ mod tests {
         status_dot_tone,
     };
     use crate::theme::StatusDotTone;
+
+    #[test]
+    fn preview_requires_an_applied_target_with_a_confirmed_session_and_idle_engine() {
+        use super::{AppIconCache, ControlsViewState, TargetVolume};
+        let settings = AppSettings::default();
+        let mut view = ControlsViewState {
+            settings: &settings,
+            duck_state: DuckState::Normal,
+            reason: "",
+            target_volume: TargetVolume::Checking,
+            discovered_apps: &[],
+            icon_cache: &AppIconCache::default(),
+            target_input: settings.target_process_name.as_str(),
+            target_picker_open: false,
+        };
+        assert!(view.test_blocker().is_some());
+        view.target_volume = TargetVolume::NoSession;
+        assert_eq!(view.test_blocker(), Some("Play music in the app to test."));
+        view.target_volume = TargetVolume::Unavailable;
+        assert!(view.test_blocker().is_some());
+        view.target_volume = TargetVolume::Measured(0.60);
+        assert_eq!(view.test_blocker(), None);
+        view.target_input = "AnotherPlayer";
+        assert!(view.test_blocker().is_some());
+        view.target_input = settings.target_process_name.as_str();
+        for state in [
+            DuckState::Ducking,
+            DuckState::Ducked,
+            DuckState::Holding,
+            DuckState::Releasing,
+            DuckState::Disabled,
+        ] {
+            view.duck_state = state;
+            assert!(view.test_blocker().is_some(), "{state:?}");
+        }
+        view.duck_state = DuckState::Normal;
+        let disabled = AppSettings {
+            enabled: false,
+            ..settings.clone()
+        };
+        view.settings = &disabled;
+        assert_eq!(view.test_blocker(), Some("Turn on ducking to test."));
+    }
 
     #[test]
     fn discover_apps_filters_system_sounds_dedups_merges_and_sorts() {

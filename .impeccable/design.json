@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-12T17:02:25.186Z",
+  "generatedAt": "2026-12-13T02:01:53.647Z",
   "title": "Design System: DeskDuck",
   "extensions": {
     "colorMeta": {
@@ -303,9 +303,9 @@
       "name": "Test Duck",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Preview ducking.",
-      "html": "button(text(\"Test Duck\").font(FONT_UI_BOLD).size(TEXT_SM))\n    .padding([SP_2, SP_4])\n    .style(theme::primary_button)\n    .on_press(Message::TestDuck)",
-      "css": "pub(crate) fn primary_button(_theme: &Theme, status: button::Status) -> button::Style {\n    let (bg, text_color, border_color) = match status {\n        button::Status::Active => (BG_BASE, ACCENT, ACCENT),\n        button::Status::Hovered => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),\n        button::Status::Pressed => (ACCENT_PRESSED, BG_HARD, ACCENT_PRESSED),\n        button::Status::Disabled => (SURFACE_RAISED, TEXT_FAINT, BORDER_COLOR),\n    };\n    button::Style {\n        background: Some(Background::Color(bg)),\n        text_color,\n        border: Border {\n            color: border_color,\n            width: 1.0,\n            radius: Radius::new(6.0),\n        },\n        shadow: Shadow::default(),\n        snap: true,\n    }\n}"
+      "description": "Preview ducking with a confirmed music session when the engine is ready.",
+      "html": "button(text(\"Test Duck\").font(FONT_UI_BOLD).size(TEXT_SM))\n    .padding([SP_2, SP_4])\n    .style(theme::primary_button)\n    .on_press_maybe(blocker.is_none().then_some(Message::TestDuck))",
+      "css": "pub(crate) fn primary_button(_theme: &Theme, status: button::Status) -> button::Style {\n    let (bg, text_color, border_color) = match status {\n        button::Status::Active => (BG_BASE, ACCENT, ACCENT),\n        button::Status::Hovered => (ACCENT_HOVER, BG_HARD, ACCENT_HOVER),\n        button::Status::Pressed => (ACCENT_PRESSED, BG_HARD, ACCENT_PRESSED),\n        button::Status::Disabled => (BG_HARD, TEXT_MUTED, SURFACE_RAISED),\n    };\n    button::Style {\n        background: Some(Background::Color(bg)),\n        text_color,\n        border: Border {\n            color: border_color,\n            width: 1.0,\n            radius: Radius::new(6.0),\n        },\n        shadow: Shadow::default(),\n        snap: true,\n    }\n}"
     },
     {
       "name": "Apply",
