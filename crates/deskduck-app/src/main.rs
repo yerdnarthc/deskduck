@@ -8,6 +8,7 @@ mod dark_mode;
 mod focus_canvas;
 mod help;
 mod log_view;
+mod page_scroll;
 mod power_switch;
 mod rotary_knob;
 mod session_end;

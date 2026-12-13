@@ -9,11 +9,6 @@ use deskduck_audio::{
     AudioSessionSnapshot, SILENCE_FLOOR_DB, SessionState, TargetSessionVolume, TargetVolume,
 };
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
-use iced::advanced::widget::{
-    self, Operation,
-    operation::scrollable::{AbsoluteOffset, RelativeOffset, Scrollable},
-};
-use iced::keyboard::key::Named;
 use iced::widget::{Space, button, column, container, image, row, rule, scrollable, text};
 use iced::{Alignment, Element, Length};
 
@@ -27,64 +22,7 @@ use crate::theme::{
 };
 use crate::tray::Tab;
 
-const SESSION_LIST: &str = "session-list";
-
-/// Page by the actual list viewport, leaving one row of context.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum SessionScroll {
-    First,
-    Last,
-    Previous,
-    Next,
-}
-
-impl SessionScroll {
-    pub(crate) fn from_key(key: Named) -> Option<Self> {
-        match key {
-            Named::Home => Some(Self::First),
-            Named::End => Some(Self::Last),
-            Named::PageUp => Some(Self::Previous),
-            Named::PageDown => Some(Self::Next),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn task(self) -> iced::Task<Message> {
-        widget::operate(self)
-    }
-}
-
-impl Operation<Message> for SessionScroll {
-    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation<Message>)) {
-        visit(self);
-    }
-
-    fn scrollable(
-        &mut self,
-        id: Option<&widget::Id>,
-        bounds: iced::Rectangle,
-        content: iced::Rectangle,
-        _: iced::Vector,
-        state: &mut dyn Scrollable,
-    ) {
-        if id != Some(&widget::Id::new(SESSION_LIST)) {
-            return;
-        }
-        match self {
-            Self::First => state.snap_to(RelativeOffset::START.into()),
-            Self::Last => state.snap_to(RelativeOffset::END.into()),
-            Self::Previous | Self::Next => {
-                let page = (bounds.height - 30.0).max(bounds.height * 0.5);
-                let y = if matches!(self, Self::Next) {
-                    page
-                } else {
-                    -page
-                };
-                state.scroll_by(AbsoluteOffset { x: 0.0, y }, bounds, content);
-            }
-        }
-    }
-}
+pub(crate) const SESSION_LIST: &str = "session-list";
 
 const ICON_COL_WIDTH: f32 = 18.0;
 const PID_COL_WIDTH: f32 = 50.0;

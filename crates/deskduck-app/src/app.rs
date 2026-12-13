@@ -32,9 +32,10 @@ use crate::help::{HelpTopic, help_scroll_id, view_help};
 use crate::log_view::{
     LogViewState, MAX_LOG_LINES, format_log_entry, local_time_hms, push_log_line, view_log,
 };
+use crate::page_scroll::PageScroll;
 use crate::rotary_knob::Timing;
 use crate::sessions::{
-    SessionLayout, SessionScroll, SessionsViewState, apply_meter_updates, view_sessions,
+    SESSION_LIST, SessionLayout, SessionsViewState, apply_meter_updates, view_sessions,
 };
 use crate::shutdown::ShutdownCoordinator;
 use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TabHighlight};
@@ -64,7 +65,7 @@ pub(crate) enum Message {
     WindowClosed(window::Id),
     WindowResized(window::Id, Size),
     ToggleSessionDetails,
-    ScrollSessions(SessionScroll),
+    ScrollPage(PageScroll, widget::Id),
     SelectHelpTopic(HelpTopic),
     SelectTab(Tab),
     ToggleEnabled,
@@ -232,7 +233,7 @@ impl DeskDuckApp {
         match message {
             Message::WindowCloseRequested(id) => self.handle_window_close_requested(id),
             Message::WindowResized(id, size) => self.handle_window_resize(id, size),
-            Message::ScrollSessions(scroll) => scroll.task(),
+            Message::ScrollPage(scroll, id) => scroll.task(id),
             Message::SelectHelpTopic(topic) => self.select_help_topic(topic),
             Message::ToggleSessionDetails => {
                 self.session_details = !self.session_details;
@@ -739,8 +740,13 @@ fn handle_keyboard_event((active, event): (Tab, keyboard::Event)) -> Option<Mess
         }
         Key::Named(Named::Escape) => Some(Message::CloseOverlays),
         Key::Named(Named::Tab) => Some(tab_action(active, modifiers)),
-        Key::Named(named) if active == Tab::Sessions && modifiers.is_empty() => {
-            SessionScroll::from_key(named).map(Message::ScrollSessions)
+        Key::Named(named) if modifiers.is_empty() => {
+            let id = match active {
+                Tab::Help => help_scroll_id(),
+                Tab::Sessions => widget::Id::new(SESSION_LIST),
+                _ => return None,
+            };
+            PageScroll::from_key(named).map(|scroll| Message::ScrollPage(scroll, id))
         }
         _ => None,
     }

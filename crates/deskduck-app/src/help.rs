@@ -4,6 +4,7 @@ use iced::widget::{Id, button, column, container, row, rule, scrollable, text};
 use iced::{Element, Length, padding};
 
 use crate::app::Message;
+use crate::focus_canvas::{self, Activation};
 use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_SM, TEXT_XL};
 
 const PROSE_MAX_WIDTH: f32 = 640.0;
@@ -189,7 +190,11 @@ const SHORTCUTS: &[Section] = &[
             Definition("Switch tabs", "Press Ctrl+Tab or Ctrl+Shift+Tab."),
             Definition(
                 "Switch Help topics",
-                "Press Ctrl+1 through Ctrl+4 while Help is open.",
+                "Tab or Shift+Tab to a topic, then press Enter or Space. Ctrl+1 through Ctrl+4 open topics directly.",
+            ),
+            Definition(
+                "Read a Help topic",
+                "Use Page Up and Page Down to scroll, or Home and End to jump to the top or bottom.",
             ),
             Definition(
                 "Toggle Auto ducking",
@@ -258,16 +263,23 @@ pub(crate) fn view_help(active: HelpTopic) -> Element<'static, Message> {
 }
 
 fn topic_button(topic: HelpTopic, active: HelpTopic) -> Element<'static, Message> {
-    let style = if topic == active {
-        theme::secondary_button
-    } else {
-        theme::dropdown_row_button
-    };
-    button(text(topic.label()).font(FONT_UI_BOLD).size(TEXT_SM))
+    let message = Message::SelectHelpTopic(topic);
+    let control = button(text(topic.label()).font(FONT_UI_BOLD).size(TEXT_SM))
         .padding(SP_2)
-        .style(style)
-        .on_press(Message::SelectHelpTopic(topic))
-        .into()
+        .style(move |theme, status| {
+            if topic == active {
+                let mut style = theme::secondary_button(theme, status);
+                style.text_color = theme::ACCENT;
+                if status == button::Status::Hovered {
+                    style.background = Some(theme::SURFACE_RAISED.into());
+                }
+                style
+            } else {
+                theme::dropdown_row_button(theme, status)
+            }
+        })
+        .on_press(message.clone());
+    focus_canvas::action(control.into(), message, Activation::EnterOrSpace, 0.0)
 }
 
 fn section(title: &'static str, entries: &[Entry]) -> Element<'static, Message> {
