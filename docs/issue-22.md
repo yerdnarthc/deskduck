@@ -1,6 +1,55 @@
 # DeskDuck interface verification for [#22](https://github.com/yerdnarthc/deskduck/issues/22)
 
-## Final release verification, 13 December 2026
+## Final release verification after Help, 13 December 2026
+
+This run compares the saved #15 release A (`08b236f`, 4,197,888 bytes) with release B (`6f3d673`, 4,262,912 bytes), which includes Help navigation, keyboard scrolling and the focus-ring repaint fix. B is 65,024 bytes (1.55%) larger than A. Both ran on Windows build 26200 with 18 logical processors, isolated profiles, Spotify as the music app and Session activity. Each pair showed the same three live sessions (Spotify, Brave and System). The pre-Help run follows below.
+
+### Measurements
+
+A ran before B at each scale. Windows reported 96, 120 and 144 DPI. The 520 × 720 logical client area measured 520 × 720, 650 × 900 and 780 × 1080 physical pixels. For each measured view, the script waited three seconds, then took five memory samples one second apart from `Win32_PerfRawData_PerfProc_Process`. The table gives median bytes and CPU time divided by elapsed wall time and logical processor count. Sessions was open with 10 Hz metering. Tray readings were taken after closing the window from Controls.
+
+| Scale | View | A private working set | B private working set | A private commit | B private commit | A CPU | B CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100% | Controls | 55,095,296 | 55,083,008 | 58,220,544 | 58,191,872 | 0.000% | 0.000% |
+| 100% | Sessions | 55,185,408 | 55,234,560 | 58,306,560 | 58,347,520 | 0.046% | 0.061% |
+| 100% | Tray | 1,417,216 | 1,159,168 | 41,062,400 | 40,701,952 | 0.000% | 0.000% |
+| 125% | Controls | 55,980,032 | 55,988,224 | 59,195,392 | 59,191,296 | 0.000% | 0.000% |
+| 125% | Sessions | 56,115,200 | 56,131,584 | 59,330,560 | 59,338,752 | 0.031% | 0.199% |
+| 125% | Tray | 1,482,752 | 1,376,256 | 41,271,296 | 40,550,400 | 0.000% | 0.000% |
+| 150% | Controls | 57,249,792 | 57,421,824 | 60,706,816 | 60,702,720 | 0.000% | 0.000% |
+| 150% | Sessions | 57,389,056 | 57,430,016 | 60,710,912 | 60,710,912 | 0.000% | 0.093% |
+| 150% | Tray | 1,552,384 | 1,654,784 | 40,583,168 | 40,341,504 | 0.000% | 0.000% |
+
+The largest working-set increase was 168 KiB in Controls at 150%. The largest private commit increase was 40 KiB in Sessions at 100%. Tray private commit was lower on B at every scale. Resident tray memory varied with the trim on close. Controls and tray CPU rounded to zero throughout. The widest short Sessions gap was 0.168 percentage points at 125%. A separate 15-second sample at 100% measured 0.237% for A and 0.121% for B, so the shorter samples do not establish a consistent CPU difference.
+
+### Launch and single-instance handoff
+
+First launch measures process start to the first main window handle with file caches intact. Reopen measures the time from launching a second process to the original process owning a visible DeskDuck window. Each cycle verified that the window was hidden before relaunch, that the new process exited and that the window could return to the tray again. GDI columns show observed counts across five cycles.
+
+| Scale | Build | First launch (ms) | Five reopens (ms) | Median reopen (ms) | GDI open / tray |
+| --- | --- | ---: | --- | ---: | ---: |
+| 100% | A | 246 | 121, 112, 111, 115, 108 | 112 | 55–56 / 48–49 |
+| 100% | B | 183 | 121, 108, 113, 139, 109 | 113 | 55 / 48 |
+| 125% | A | 214 | 120, 124, 139, 109, 123 | 123 | 55 / 48 |
+| 125% | B | 184 | 119, 123, 122, 109, 125 | 122 | 55 / 48 |
+| 150% | A | 213 | 129, 124, 139, 132, 124 | 129 | 55 / 48 |
+| 150% | B | 212 | 116, 200, 127, 122, 130 | 127 | 55 / 48 |
+
+All 30 reopens returned to the original PID. B maintained 55 open and 48 tray GDI objects across every cycle. One B reopen at 150% took 200 ms. The other four at that scale took 116–130 ms.
+
+### Native Windows checks for B
+
+- Inspected Controls, Sessions, Log and Help at 100%, 125% and 150%. All three timing controls were visible at the default size.
+- At 380 × 560 logical pixels, keyboard focus brought Attack into view, Arrow Up changed it from 100 to 105 ms, and Shift+Tab returned to the Music app field. Ctrl+Tab and Ctrl+Shift+Tab switched tabs.
+- A 40 logical pixel upward Attack drag added 1,000 ms, the same Shift-drag added 250 ms, the wheel added 10 ms and double-click restored 100 ms. Verified the saved value after each gesture at all three scales.
+- When the music app also appeared as the only trigger under different capitalization, Controls showed **Select a trigger app**, Sessions showed **Choose trigger apps**, and **Edit triggers** returned to Controls.
+- At the minimum size, Help topic buttons wrapped and stayed visible. Tab and Shift+Tab moved focus across rows, Enter and Space opened topics, and Ctrl+2 opened Detection & timing. Page Up and Page Down scrolled, Home and End reached the edges, and Ctrl+Tab and Ctrl+Shift+Tab switched out of and back to Help.
+- At each scale, compared the Help header and topic navigation before and after 60 Tab presses that returned focus to its starting control. No pixels changed in that area at any of the three scales.
+- Restored Windows to 100% scaling and restarted DeskDuck with the regular profile.
+
+The release build, formatting, Clippy with warnings denied and all 93 workspace tests passed.
+
+## Pre-Help release verification, 13 December 2026
 
 The final comparison uses the saved #15 release A (`08b236f`, 4,197,888 bytes) and release B (`1f77992`, 4,249,600 bytes). B grew by 51,712 bytes (1.23%). Both ran on Windows build 26200 with 18 logical processors. Each build used isolated default settings, Spotify as the music app, Session activity and three live sessions (Spotify, Brave and System). The earlier five-session runs below document intermediate layouts. Compare A with B within each new scale pair.
 
