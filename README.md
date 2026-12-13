@@ -16,29 +16,23 @@
   <a href="https://github.com/yerdnarthc/deskduck/releases"><img src="https://img.shields.io/github/downloads/yerdnarthc/deskduck/total" alt="Downloads" /></a>
 </p>
 
-Keep Spotify (or any music app) playing while you preview a mix in FL Studio, test audio in Godot, or join a Discord call. DeskDuck automatically lowers only your music app's Windows audio session when a trigger app plays sound, then smoothly restores it when the trigger goes quiet.
-
----
+Stop pausing Spotify or digging into the Windows Volume Mixer every time you preview a mix in FL Studio, test sound in Godot, or hop on a Discord call. DeskDuck watches the apps you pick, lowers only your music app's Windows audio session while they play, and brings your music right back when they go quiet.
 
 ## Demo
 
 <!-- TODO: Replace this placeholder with your recorded Demo GIF (e.g. docs/demo/deskduck_demo.gif) -->
 <p align="center">
-  <em>Demo GIF coming soon — shows automatic music ducking, live session meters, and tray recovery in action.</em>
+  <em>Demo GIF coming soon. It will show automatic music ducking, live session meters, and tray recovery in action.</em>
 </p>
-
----
 
 ## Features
 
-- **Targeted per-app ducking** — adjusts only your chosen music app's Windows audio session, leaving system volume and every other app untouched.
-- **Two detection modes** — react to Windows **Session activity** or dial in a dBFS loudness cutoff in **Audio level** mode with live peak meters.
-- **Smooth, tunable fades** — live rotary knobs for **Attack**, **Hold**, and **Release**, plus a **Test Duck** button to preview your curve instantly.
-- **Dependable volume recovery** — records your original volume before ducking and restores it across crashes, app restarts, and Windows sign-outs without overwriting manual adjustments.
-- **Featherweight Rust tray daemon** — ~4 MiB standalone executable, ~1.2 MiB private working set and 0% CPU in the system tray, and ~33 ms window reopen.
-- **Keyboard-first Gruvbox Dark UI** — full keyboard navigation, visible focus rings, and zero-install portability with embedded fonts and icons.
-
----
+- **Only your music gets quiet.** DeskDuck touches your music app's Windows audio session and nothing else. Your DAW, game engine, call audio, and master volume stay right where you left them.
+- **Written in Rust, built to live in your tray.** One portable ~4 MiB `.exe` with no installer and no `.NET` runtime. Close it to the tray and it sits at ~1.2 MiB of RAM and 0% CPU, then pops back open in ~33 ms. You can leave it running all day and forget it is there.
+- **Trigger on activity or actual loudness.** Use Session activity to duck the moment a trigger app opens an audio stream, or switch to Audio level with a dBFS threshold so silent background streams never hold your music down.
+- **Shape the fade to fit your workflow.** Dial in Attack, Hold, and Release with live rotary knobs, then click Test Duck to hear the exact drop and return before you get back to work.
+- **Your volume always comes back.** DeskDuck records your starting level before every duck. If Spotify crashes, you sign out of Windows, or DeskDuck restarts, it restores your music volume when the app returns, while respecting any manual volume increase you made.
+- **Fast Gruvbox Dark UI with full keyboard control.** Embedded fonts, crisp keyboard focus rings, and shortcuts to switch tabs or toggle ducking without taking your hands off the keyboard.
 
 ## Screenshots
 
@@ -47,73 +41,66 @@ Keep Spotify (or any music app) playing while you preview a mix in FL Studio, te
     <td align="center">
       <img src="docs/screenshots/controls.png" alt="DeskDuck Controls tab" width="100%" />
       <br />
-      <strong>Controls</strong> — music target, trigger apps, detection mode, and timing knobs
+      <strong>Controls:</strong> music target, trigger apps, detection mode, and timing knobs.
     </td>
     <td align="center">
       <img src="docs/screenshots/sessions.png" alt="DeskDuck Sessions tab" width="100%" />
       <br />
-      <strong>Sessions</strong> — live audio sessions, target state, and peak meters
+      <strong>Sessions:</strong> live audio sessions, target state, and peak meters.
     </td>
   </tr>
   <tr>
     <td align="center">
       <img src="docs/screenshots/log.png" alt="DeskDuck Log tab" width="100%" />
       <br />
-      <strong>Log</strong> — last 300 ducking events and volume recovery decisions
+      <strong>Log:</strong> last 300 ducking events and volume recovery decisions.
     </td>
     <td align="center">
       <img src="docs/screenshots/help.png" alt="DeskDuck Help tab" width="100%" />
       <br />
-      <strong>Help</strong> — built-in guide for setup, detection modes, and recovery
+      <strong>Help:</strong> built-in guide for setup, detection modes, and recovery.
     </td>
   </tr>
 </table>
-
----
 
 ## Quick Start
 
 ### Download
 
-Download the standalone `DeskDuck.exe` from the [latest release](https://github.com/yerdnarthc/deskduck/releases) (Windows x64 — no installer or `.NET` runtime required).
+Grab the standalone `DeskDuck.exe` from the [latest release](https://github.com/yerdnarthc/deskduck/releases) (Windows x64, no installer or `.NET` runtime required).
 
 ### Setup
 
-1. Run `DeskDuck.exe`, choose your **Music app** (e.g. `Spotify`) on **Controls**, and click **Apply**.
-2. Play sound in the apps that should interrupt your music and check them under **Trigger apps**.
-3. Turn **Auto ducking** on at the top of the window and click **Test Duck** to preview the fade (e.g. at **Duck to** 25%, a music session at 80% drops to 20% and returns to 80%).
-4. Close the window to keep monitoring silently in the system tray. Double-click the tray icon or run `DeskDuck.exe` again to reopen the same instance.
+1. Run `DeskDuck.exe`, choose your Music app (for example, `Spotify`) on Controls, and click Apply.
+2. Play sound in the apps that should interrupt your music and check them under Trigger apps.
+3. Turn Auto ducking on at the top of the window and click Test Duck to preview the fade. At 25%, a music session at 80% drops to 20% and returns to 80%.
+4. Close the window to keep monitoring in the system tray. Double-click the tray icon or run `DeskDuck.exe` again to reopen the same instance.
 
 > **Upgrading from v1.0.1-beta (C# / .NET 10)?**
-> Exit the v1 app before starting v2. DeskDuck v2 reads your existing `%APPDATA%\DeskDuck\settings.json` automatically. If you want the original C# / `.NET 10` WPF version, see the [v1.0.1-beta release](https://github.com/yerdnarthc/deskduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/deskduck/tree/legacy/csharp-v1) branch.
+> Exit v1 before starting v2. DeskDuck v2 reads your existing `%APPDATA%\DeskDuck\settings.json` automatically. If you want the original C# / `.NET 10` WPF build, see the [v1.0.1-beta release](https://github.com/yerdnarthc/deskduck/releases/tag/v1.0.1-beta) and the [`legacy/csharp-v1`](https://github.com/yerdnarthc/deskduck/tree/legacy/csharp-v1) branch.
 
----
-
-## Controls, Modes & Shortcuts
+## Controls, Modes, and Shortcuts
 
 ### Detection Modes
 
-- **Session activity** — ducks whenever Windows marks a trigger session active, even if the stream is silent. In this mode, closing **Sessions** stops the 100 ms peak-meter poll to keep background work idle.
-- **Audio level** — ducks when a trigger reaches your dBFS threshold and releases with 3 dB hysteresis (for example, triggering at −27 dBFS and releasing below −30 dBFS). Watch the live meters in **Sessions** to pick a cutoff.
+- **Session activity:** ducks whenever Windows marks a trigger session active, even if the stream is silent. In this mode, closing Sessions stops the 100 ms peak-meter poll so background work stays idle.
+- **Audio level:** ducks when a trigger reaches your dBFS threshold and releases with 3 dB hysteresis (for example, triggering at -27 dBFS and releasing below -30 dBFS). Watch the live meters in Sessions to pick a cutoff.
 
 ### Timing Knobs
 
 | Knob | Default | What it changes |
 | --- | ---: | --- |
-| **Attack** | 100 ms | Time to lower the music |
-| **Hold** | 400 ms | Pause after the last trigger goes quiet |
-| **Release** | 800 ms | Time to return to the previous volume |
+| Attack | 100 ms | Time to lower the music |
+| Hold | 400 ms | Pause after the last trigger goes quiet |
+| Release | 800 ms | Time to return to the previous volume |
 
-Drag vertically, hold **Shift** for fine adjustments, or scroll the mouse wheel. With a knob focused, use **Arrow keys** for small steps, **Page Up / Page Down** for 10% jumps, **Home / End** for limits, and **double-click** to reset.
+Drag vertically, hold Shift for fine adjustments, or scroll the mouse wheel. With a knob focused, use the arrow keys for small steps, Page Up or Page Down for 10% jumps, Home or End for limits, and double-click to reset.
 
-### Tabs, Keyboard Navigation & Volume Recovery
+### Tabs, Shortcuts, and Volume Recovery
 
-- **Ctrl+Tab** / **Ctrl+Shift+Tab** switches between **Controls**, **Sessions**, **Log**, and **Help**.
-- **Tab** / **Shift+Tab** focuses **Auto ducking** on any tab (**Space** toggles it).
-- **Sessions** orders music sessions first, followed by triggers and other apps (**Ctrl+I** reveals full process names and PIDs).
-- **Volume recovery**: DeskDuck saves your pre-duck volume before lowering it. If the music app closes or DeskDuck exits unexpectedly, it restores the session when the app returns — unless you manually raised the volume yourself.
+Press Ctrl+Tab or Ctrl+Shift+Tab to switch between Controls, Sessions, Log, and Help. Press Tab or Shift+Tab to focus Auto ducking on any tab, then press Space to toggle it. Sessions orders music sessions first, followed by triggers and other apps, and Ctrl+I reveals full process names and PIDs.
 
----
+Before every duck, DeskDuck saves your pre-duck volume. If the music app closes or DeskDuck exits unexpectedly, it restores the session when the app returns, unless you manually raised the volume yourself.
 
 ## Performance (`v2.0.0-beta`)
 
@@ -129,11 +116,9 @@ Measured on Windows x64 (100% scaling, `cargo build --release`):
 
 Full methodology, 100-cycle soak tests, and comparisons are documented in [docs/issue-23.md](docs/issue-23.md), [docs/issue-22.md](docs/issue-22.md), and [docs/release-verification.md](docs/release-verification.md).
 
----
-
 ## Build from Source
 
-Requires the **x64 MSVC Rust toolchain** (Rust 1.92+), **Visual Studio C++ Build Tools**, and a **Windows SDK**.
+Requires the x64 MSVC Rust toolchain (Rust 1.92+), Visual Studio C++ Build Tools, and a Windows SDK.
 
 ```powershell
 cargo build --release
@@ -158,11 +143,9 @@ cargo test --workspace
 
 See [docs/monitor-cli.md](docs/monitor-cli.md) for testing WASAPI session monitoring without the UI.
 
----
-
 ## Contributing
 
-Contributions are welcome!
+Contributions are welcome.
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feat/your-feature`)
@@ -170,8 +153,6 @@ Contributions are welcome!
 4. Commit your changes using Conventional Commits
 5. Open a Pull Request
 
----
-
 ## License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT License. See [LICENSE](LICENSE) for details.
