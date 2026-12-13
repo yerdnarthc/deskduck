@@ -18,6 +18,8 @@ colors:
   ACCENT_SOFT_BORDER: "#FAAC4359"
   DANGER: "#FB4934"
   SUCCESS: "#B8BB26"
+  SUCCESS_SOFT: "#B8BB261F"
+  SUCCESS_SOFT_BORDER: "#B8BB2659"
 typography:
   state:
     fontFamily: Jost
@@ -285,6 +287,10 @@ components:
     backgroundColor: "{colors.ACCENT_SOFT}"
     rounded: "{rounded.small}"
     padding: 4px 8px
+  session-ducked:
+    backgroundColor: "{colors.SUCCESS_SOFT}"
+    rounded: "{rounded.small}"
+    padding: 4px 8px
   timing-knob:
     textColor: "{colors.TEXT_PRIMARY}"
     typography: "{typography.timing}"
@@ -323,7 +329,8 @@ The [Gruvbox Dark theme](crates/deskduck-app/src/theme.rs) defines the palette. 
 | `ACCENT` | Selected tab, Test Duck, checked controls, focus, volume values and active dial arc. Also the iced warning color. |
 | `ACCENT_HOVER`, `ACCENT_PRESSED` | Hover and press feedback on primary controls |
 | `ACCENT_SOFT`, `ACCENT_SOFT_BORDER` | Session causing a duck, with 18% fill and 35% outline. Text selection also uses 35%. |
-| `SUCCESS`, `DANGER` | The TARGET role uses `SUCCESS`. The theme reserves `DANGER` for errors. |
+| `SUCCESS_SOFT`, `SUCCESS_SOFT_BORDER` | Reduced music app with 12% fill and 35% outline. |
+| `SUCCESS`, `DANGER` | TARGET and DUCKED use `SUCCESS`. The theme reserves `DANGER` for errors. |
 
 ## Typography
 
@@ -349,7 +356,7 @@ Dimensions are logical pixels. The [window](crates/deskduck-app/src/app.rs) open
 
 [Controls](docs/screenshots/controls.png) pairs trigger choices across two equal columns. Checked triggers come first. Sort each group by its visible name. Show No session in `TEXT_MUTED` below a checked app only when its session is missing. Center paired choices vertically. Prefer unique display names and keep them on one line. A tooltip reveals the full name and process identifier. An odd final choice keeps its half width. The three timing controls share one row. At the minimum size, scroll the page to reveal the focused field or dial. Keep the app picker in the same scroll area.
 
-[Sessions](docs/screenshots/sessions.png) gives the app name the flexible column. Header and rows share the same insets and fixed columns for icon, PID, state, level and role. [Log](docs/screenshots/log.png) keeps Auto-scroll and Clear above its scrolling entries. [Help](docs/screenshots/help.png) limits the reading column to 640 px.
+[Sessions](docs/screenshots/sessions.png) gives the app name the flexible column. Header and rows share the same insets and fixed columns for icon, PID, state, level and role. Above the table, use two equal columns with a 16 px gap and no surrounding borders. Pair the bold music app name with its measured percentage in `ACCENT`. Put the playback status 4 px below. Pair Audio level with the threshold, then show the release condition beneath it. For Session activity, explain that silent sessions count. Use `TEXT_BASE` for both headings and `TEXT_XS` in `TEXT_MUTED` for both supporting lines. Keep the percentage visible when shortening long app names. Show missing trigger names on one line with Edit triggers. Inactive sessions still count as present. [Log](docs/screenshots/log.png) keeps Auto-scroll and Clear above its scrolling entries. [Help](docs/screenshots/help.png) limits the reading column to 640 px.
 
 ## Elevation & Depth
 
@@ -365,7 +372,7 @@ Buttons, input and list wells share a 6 px corner radius. Checkboxes, picker row
 
 The selected tab uses `BG_HARD` text over `ACCENT`. Test Duck uses an `ACCENT` outline and label at rest, leaving the filled switch prominent. Inactive tabs blend into the header until hover. Test Duck has 8 × 16 px padding, while tabs and secondary actions use 8 × 12 px (vertical × horizontal). Apply, Pick app and Clear use the secondary style. Clear becomes disabled when the log is empty.
 
-Test Duck is available only for an applied music app with a confirmed session volume while ducking is on and idle. When unavailable, use a muted label on `BG_HARD` and show the reason or next action under the state. Replace stale percentages with a short status beside Music app until Windows confirms the new reading.
+Test Duck is available only for an applied music app with a confirmed session volume while ducking is on and idle. When unavailable, use a muted label on `BG_HARD` and explain the blocker on hover. Keep the state subtitle to one line. Show one trigger name, a count for multiple triggers, or a short next action. Hover reveals the full engine reason when available. Replace stale percentages with a short status beside Music app until Windows confirms the new reading.
 
 ### State and app selection
 
@@ -381,7 +388,7 @@ The [rotary knob](crates/deskduck-app/src/rotary_knob.rs) reserves 84 px above t
 
 ### Keyboard and session feedback
 
-Ctrl+Tab and Ctrl+Shift+Tab cycle through views. Tab and Shift+Tab reach Auto ducking on every tab. Space toggles the focused switch. Controls also includes the target field and timing knobs in that order. Keep the focus outline visible after scrolling. In Sessions, distinguish a configured TRIGGER from a session marked DUCKING with both the role word and the highlighted row.
+Ctrl+Tab and Ctrl+Shift+Tab cycle through views. Tab and Shift+Tab reach Auto ducking on every tab. Space toggles the focused switch. Controls also includes the target field and timing knobs in that order. Keep the focus outline visible after scrolling. In Sessions, use TRIGGER for configured apps. When measured volume falls below the music app’s captured starting volume at displayed precision, highlight the active TRIGGER in amber and change TARGET to DUCKED on a green row. During Hold and Release only the reduced music app stays highlighted. Use `TEXT_PRIMARY` for secondary text on both highlights. Missing or unavailable readings get guidance in place of a percentage.
 
 ## Do's and Don'ts
 

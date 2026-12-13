@@ -10,7 +10,7 @@ use iced::widget::{container, text, text_input, tooltip};
 use iced::{Element, Length, Rectangle, Renderer, Size, Theme, mouse};
 
 use crate::app::Message;
-use crate::theme::{self, SP_1, SP_2, TEXT_SM, TEXT_XS};
+use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, TEXT_BASE, TEXT_SM, TEXT_XS};
 
 pub(crate) fn details<'a>(
     content: impl Into<Element<'a, Message>>,
@@ -38,7 +38,9 @@ pub(crate) fn details<'a>(
 
 pub(crate) enum Name {
     Output(String),
-    Trigger(String),
+    App(String),
+    Hint(String),
+    Title(String),
 }
 
 impl Name {
@@ -94,19 +96,21 @@ impl Widget<Message, Theme, Renderer> for Name {
     ) -> layout::Node {
         let state = tree.state.downcast_mut::<State>();
         let width = limits.max().width;
-        let (name, short, size) = match self {
+        let (name, short, size) = match &*self {
             Self::Output(name) => (
                 name.as_str(),
                 name.split_once(" (")
                     .map_or(name.as_str(), |(kind, _)| kind),
                 TEXT_XS,
             ),
-            Self::Trigger(name) => (name.as_str(), name.as_str(), TEXT_SM),
+            Self::Title(name) => (name.as_str(), name.as_str(), TEXT_BASE),
+            Self::App(name) | Self::Hint(name) => (name.as_str(), name.as_str(), TEXT_SM),
         };
         // Audio updates rebuild the view frequently. Only remeasure on resize or rename.
         if state.source != name || state.width.to_bits() != width.to_bits() {
             let format = text::Format {
                 size: Some(size.into()),
+                font: matches!(self, Self::Title(_)).then_some(FONT_UI_BOLD),
                 wrapping: text::Wrapping::None,
                 ..Default::default()
             };
@@ -120,6 +124,11 @@ impl Widget<Message, Theme, Renderer> for Name {
             layout(&label);
             name.clone_into(&mut state.source);
             state.width = width;
+        }
+        // Measure titles in the space left by the reading, then keep the
+        // reading next to the visible label even when the window is wide.
+        if matches!(self, Self::Title(_)) {
+            return layout::Node::new(state.paragraph.min_bounds());
         }
         layout::Node::new(limits.resolve(
             Length::Fill,
@@ -139,8 +148,8 @@ impl Widget<Message, Theme, Renderer> for Name {
         viewport: &Rectangle,
     ) {
         let color = match self {
-            Self::Output(_) => theme::TEXT_MUTED,
-            Self::Trigger(_) => theme::TEXT_PRIMARY,
+            Self::Output(_) | Self::Hint(_) => theme::TEXT_MUTED,
+            Self::App(_) | Self::Title(_) => theme::TEXT_PRIMARY,
         };
         text::draw(
             renderer,

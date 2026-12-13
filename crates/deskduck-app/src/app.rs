@@ -317,6 +317,7 @@ impl DeskDuckApp {
                     settings: &self.settings,
                     duck_state: self.duck_state,
                     reason: &self.reason,
+                    active_triggers: &self.active_triggers,
                     target_volume: self.target_volume,
                     discovered_apps: &self.discovered_apps,
                     icon_cache: &self.icon_cache,
@@ -330,6 +331,9 @@ impl DeskDuckApp {
                     sessions: &self.sessions,
                     settings: &self.settings,
                     active_triggers: &self.active_triggers,
+                    target_volume: self.target_volume,
+                    duck_state: self.duck_state,
+                    reason: &self.reason,
                     icon_cache: &self.icon_cache,
                 };
                 view_sessions(&view_state)

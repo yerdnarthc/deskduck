@@ -67,6 +67,8 @@ pub(crate) const ACCENT_SOFT: Color = iced::color!(0x00FA_AC43, 0.18);
 pub(crate) const ACCENT_SOFT_BORDER: Color = iced::color!(0x00FA_AC43, 0.35);
 pub(crate) const DANGER: Color = iced::color!(0x00FB_4934);
 pub(crate) const SUCCESS: Color = iced::color!(0x00B8_BB26);
+pub(crate) const SUCCESS_SOFT: Color = iced::color!(0x00B8_BB26, 0.12);
+pub(crate) const SUCCESS_SOFT_BORDER: Color = iced::color!(0x00B8_BB26, 0.35);
 
 /// Whether a tab button represents the currently active tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,6 +82,7 @@ pub(crate) enum TabHighlight {
 pub(crate) enum SessionRowHighlight {
     Normal,
     CausingDuck,
+    DuckedTarget,
 }
 
 /// Visual tone for the Status Hero indicator dot.
@@ -130,25 +133,23 @@ pub(crate) fn list_box_container(_theme: &Theme) -> container::Style {
 pub(crate) fn session_row_container(
     highlight: SessionRowHighlight,
 ) -> impl Fn(&Theme) -> container::Style {
-    move |_theme: &Theme| match highlight {
-        SessionRowHighlight::CausingDuck => container::Style {
-            background: Some(Background::Color(ACCENT_SOFT)),
-            border: Border {
-                color: ACCENT_SOFT_BORDER,
-                width: 1.0,
-                radius: Radius::new(4.0),
-            },
-            ..container::Style::default()
+    let (background, color) = match highlight {
+        SessionRowHighlight::CausingDuck => {
+            (Some(Background::Color(ACCENT_SOFT)), ACCENT_SOFT_BORDER)
+        }
+        SessionRowHighlight::DuckedTarget => {
+            (Some(Background::Color(SUCCESS_SOFT)), SUCCESS_SOFT_BORDER)
+        }
+        SessionRowHighlight::Normal => (None, Color::TRANSPARENT),
+    };
+    move |_theme: &Theme| container::Style {
+        background,
+        border: Border {
+            color,
+            width: 1.0,
+            radius: Radius::new(4.0),
         },
-        SessionRowHighlight::Normal => container::Style {
-            background: None,
-            border: Border {
-                color: Color::TRANSPARENT,
-                width: 1.0,
-                radius: Radius::new(4.0),
-            },
-            ..container::Style::default()
-        },
+        ..container::Style::default()
     }
 }
 
@@ -524,6 +525,7 @@ mod tests {
         for highlight in [
             SessionRowHighlight::Normal,
             SessionRowHighlight::CausingDuck,
+            SessionRowHighlight::DuckedTarget,
         ] {
             assert_no_shadow(
                 "session_row_container",

@@ -263,6 +263,7 @@ pub(crate) const fn status_dot_tone(state: DuckState) -> StatusDotTone {
 pub(crate) struct ControlsViewState<'a> {
     pub(crate) settings: &'a AppSettings,
     pub(crate) duck_state: DuckState,
+    pub(crate) active_triggers: &'a HashSet<ProcessName>,
     pub(crate) reason: &'a str,
     pub(crate) target_volume: TargetVolume,
     pub(crate) discovered_apps: &'a [DiscoveredApp],
@@ -274,6 +275,40 @@ pub(crate) struct ControlsViewState<'a> {
 impl ControlsViewState<'_> {
     fn editing_target(&self) -> bool {
         self.target_input != self.settings.target_process_name.as_str()
+    }
+
+    fn status_hint(&self) -> String {
+        if !self.settings.enabled || self.duck_state == DuckState::Disabled {
+            return "Auto ducking off".to_owned();
+        }
+        if self.editing_target() {
+            return "Apply the app name".to_owned();
+        }
+        match self.target_volume {
+            TargetVolume::Checking => return "Checking audio".to_owned(),
+            TargetVolume::NoSession => return "Start music playback".to_owned(),
+            TargetVolume::Unavailable => return "Check audio output".to_owned(),
+            TargetVolume::Measured(_) => {}
+        }
+        if self.reason == "manual test" {
+            return "Test in progress".to_owned();
+        }
+        match self.duck_state {
+            DuckState::Ducking | DuckState::Ducked => match self.active_triggers.iter().next() {
+                None => "Adjusting volume".to_owned(),
+                Some(name) if self.active_triggers.len() == 1 => {
+                    format!("Triggered by {}", name.as_str())
+                }
+                Some(_) => format!("{} active triggers", self.active_triggers.len()),
+            },
+            DuckState::Holding => "Waiting to restore volume".to_owned(),
+            DuckState::Releasing => "Restoring volume".to_owned(),
+            DuckState::Normal if self.settings.trigger_processes.is_empty() => {
+                "Select a trigger app".to_owned()
+            }
+            DuckState::Normal => "Waiting for a trigger".to_owned(),
+            DuckState::Disabled => "Auto ducking off".to_owned(),
+        }
     }
 
     fn test_blocker(&self) -> Option<&'static str> {
@@ -327,27 +362,20 @@ fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
         .align_y(Alignment::Center);
 
     let blocker = state.test_blocker();
-    let reason = match (state.reason.trim(), blocker) {
-        ("", hint) => text(
-            hint.unwrap_or(if state.settings.trigger_processes.is_empty() {
-                "Select a trigger app."
-            } else {
-                "Waiting for a trigger"
-            }),
-        ),
-        ("manual test", _)
-            if matches!(state.target_volume, TargetVolume::Measured(_))
-                && !state.editing_target() =>
-        {
-            text("Test in progress")
-        }
-        (reason, None) => text(reason),
-        (reason, Some(hint)) => text(format!("{reason}. {hint}")),
+    let hint = Name::Hint(state.status_hint()).view();
+    let reason_text = if state.reason.is_empty() || state.reason == "manual test" {
+        hint
+    } else {
+        details(hint, state.reason.to_owned())
     };
-    let reason_text = reason
-        .wrapping(text::Wrapping::WordOrGlyph)
-        .size(TEXT_SM)
-        .style(theme::muted_text);
+    let test = button(text("Test Duck").font(FONT_UI_BOLD).size(TEXT_SM))
+        .padding([SP_2, SP_4])
+        .style(theme::primary_button)
+        .on_press_maybe(blocker.is_none().then_some(Message::TestDuck));
+    let test: Element<'_, Message> = match blocker {
+        Some(hint) => details(test, hint.to_owned()),
+        None => test.into(),
+    };
 
     row![
         column![
@@ -356,10 +384,7 @@ fn view_status<'a>(state: &ControlsViewState<'a>) -> Element<'a, Message> {
         ]
         .spacing(SP_1)
         .width(Length::Fill),
-        button(text("Test Duck").font(FONT_UI_BOLD).size(TEXT_SM))
-            .padding([SP_2, SP_4])
-            .style(theme::primary_button)
-            .on_press_maybe(blocker.is_none().then_some(Message::TestDuck)),
+        test,
     ]
     .spacing(SP_2)
     .align_y(Alignment::Center)
@@ -505,7 +530,7 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
             } else {
                 format!("{} ({})", item.label, proc_name.as_str())
             };
-            let mut caption = column![Name::Trigger(item.label).view()];
+            let mut caption = column![Name::App(item.label).view()];
             if item.missing {
                 caption = caption.push(text("No session").size(TEXT_XS).style(theme::muted_text));
             }
@@ -541,7 +566,7 @@ fn view_trigger_checklist<'a>(state: &ControlsViewState<'a>) -> Element<'a, Mess
         .into()
 }
 
-fn release_hint(settings: &AppSettings) -> String {
+pub(crate) fn release_hint(settings: &AppSettings) -> String {
     let cutoff = settings.release_threshold_db();
     // A level reading must be strictly below the cutoff to clear the trigger.
     if cutoff <= deskduck_audio::SILENCE_FLOOR_DB {
@@ -670,6 +695,42 @@ mod tests {
     use crate::theme::StatusDotTone;
 
     #[test]
+    fn status_keeps_trigger_names_separate_from_diagnostics_and_test_guidance() {
+        use super::{AppIconCache, ControlsViewState, TargetVolume};
+        let settings = AppSettings {
+            enabled: true,
+            ..AppSettings::default()
+        };
+        let one = std::collections::HashSet::from([ProcessName::new("brave").expect("valid")]);
+        let mut view = ControlsViewState {
+            settings: &settings,
+            duck_state: DuckState::Ducked,
+            reason: "brave (-7 dB ≥ -48 dB)",
+            active_triggers: &one,
+            target_volume: TargetVolume::Measured(0.05),
+            discovered_apps: &[],
+            icon_cache: &AppIconCache::default(),
+            target_input: settings.target_process_name.as_str(),
+            target_picker_open: false,
+        };
+        assert_eq!(view.status_hint(), "Triggered by brave");
+        assert_eq!(view.test_blocker(), Some("Wait for normal volume to test."));
+        let mut two = one.clone();
+        two.insert(ProcessName::new("Studio").expect("valid"));
+        view.active_triggers = &two;
+        assert_eq!(view.status_hint(), "2 active triggers");
+        view.target_volume = TargetVolume::NoSession;
+        assert_eq!(view.status_hint(), "Start music playback");
+        view.target_volume = TargetVolume::Measured(0.05);
+        view.duck_state = DuckState::Holding;
+        assert_eq!(view.status_hint(), "Waiting to restore volume");
+        view.duck_state = DuckState::Releasing;
+        assert_eq!(view.status_hint(), "Restoring volume");
+        view.reason = "manual test";
+        assert_eq!(view.status_hint(), "Test in progress");
+    }
+
+    #[test]
     fn preview_requires_an_applied_target_with_a_confirmed_session_and_idle_engine() {
         use super::{AppIconCache, ControlsViewState, TargetVolume};
         let settings = AppSettings::default();
@@ -677,6 +738,7 @@ mod tests {
             settings: &settings,
             duck_state: DuckState::Normal,
             reason: "",
+            active_triggers: &std::collections::HashSet::new(),
             target_volume: TargetVolume::Checking,
             discovered_apps: &[],
             icon_cache: &AppIconCache::default(),

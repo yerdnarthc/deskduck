@@ -1,20 +1,24 @@
 //! Pure session row helpers and the `Sessions` tab view displaying live
 //! Windows audio sessions, cached `.exe` icons, live `Iosevka` dB levels,
-//! roles (`TARGET` / `TRIGGER`), and soft amber duck-trigger highlighting.
+//! roles and distinct highlights for the trigger and the lowered music app.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use deskduck_audio::{AudioSessionSnapshot, SILENCE_FLOOR_DB, SessionState};
-use deskduck_core::{AppSettings, ProcessName};
-use iced::widget::{Space, column, container, image, row, rule, scrollable, text};
+use deskduck_audio::{AudioSessionSnapshot, SILENCE_FLOOR_DB, SessionState, TargetVolume};
+use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
+use iced::widget::{Space, button, column, container, image, row, rule, scrollable, text};
 use iced::{Alignment, Element, Length};
 
 use crate::app::Message;
 use crate::app_icons::AppIconCache;
+use crate::compact_name::{Name, details};
+use crate::controls::release_hint;
 use crate::theme::{
-    self, FONT_MONO, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, SessionRowHighlight, TEXT_SM, TEXT_XS,
+    self, FONT_MONO, FONT_MONO_BOLD, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, SessionRowHighlight,
+    TEXT_BASE, TEXT_SM, TEXT_XS,
 };
+use crate::tray::Tab;
 
 const ICON_COL_WIDTH: f32 = 18.0;
 const PID_COL_WIDTH: f32 = 50.0;
@@ -40,14 +44,14 @@ impl SessionRole {
     }
 }
 
-/// Returns the displayed Role column label, showing `"DUCKING"` when a row is actively ducking.
+/// The source keeps its TRIGGER role. Only the music app can be DUCKED.
 pub(crate) const fn role_display_label(
     role: SessionRole,
     highlight: SessionRowHighlight,
 ) -> &'static str {
-    match highlight {
-        SessionRowHighlight::CausingDuck => "DUCKING",
-        SessionRowHighlight::Normal => role.label(),
+    match (role, highlight) {
+        (SessionRole::Target, SessionRowHighlight::DuckedTarget) => "DUCKED",
+        _ => role.label(),
     }
 }
 
@@ -67,6 +71,9 @@ pub(crate) struct SessionRow<'a> {
 pub(crate) struct SessionsViewState<'a> {
     pub(crate) sessions: &'a [AudioSessionSnapshot],
     pub(crate) settings: &'a AppSettings,
+    pub(crate) target_volume: TargetVolume,
+    pub(crate) duck_state: DuckState,
+    pub(crate) reason: &'a str,
     pub(crate) active_triggers: &'a HashSet<ProcessName>,
     pub(crate) icon_cache: &'a AppIconCache,
 }
@@ -158,7 +165,7 @@ fn build_session_rows_from_iter<'a>(
                 SessionRole::None
             };
 
-            let is_causing_duck = !s.is_system_sounds
+            let is_causing_duck = role == SessionRole::Trigger
                 && s.state == SessionState::Active
                 && active_triggers.contains(s.process_name);
 
@@ -175,13 +182,211 @@ fn build_session_rows_from_iter<'a>(
         .collect()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reduction {
+    None,
+    Triggered,
+    Recovering,
+}
+
+impl Reduction {
+    fn highlight(self, item: &SessionRow<'_>) -> SessionRowHighlight {
+        match (self, item.role) {
+            (Self::Triggered | Self::Recovering, SessionRole::Target) => {
+                SessionRowHighlight::DuckedTarget
+            }
+            (Self::Triggered, SessionRole::Trigger) if item.is_causing_duck => {
+                SessionRowHighlight::CausingDuck
+            }
+            _ => SessionRowHighlight::Normal,
+        }
+    }
+}
+
+struct PlaybackFeedback {
+    status: String,
+    volume: Option<String>,
+    reduction: Reduction,
+}
+
+fn playback_feedback(state: &SessionsViewState<'_>) -> PlaybackFeedback {
+    let settings = state.settings;
+    let unavailable = |status: &str| PlaybackFeedback {
+        status: status.to_owned(),
+        volume: None,
+        reduction: Reduction::None,
+    };
+    let current = match state.target_volume {
+        TargetVolume::Measured(value) => value,
+        TargetVolume::Checking => return unavailable("Checking audio session"),
+        TargetVolume::NoSession => return unavailable("No session. Start playback."),
+        TargetVolume::Unavailable => return unavailable("Check audio output"),
+    };
+
+    // A trigger requests ducking. Only confirm it against this target's captured
+    // baseline, comparing the same whole percentages that the user sees.
+    let lowered_from = settings.pending_restore_volume.filter(|normal| {
+        settings.pending_restore_target.as_ref() == Some(&settings.target_process_name)
+            && (current * 100.0).round() < (*normal * 100.0).round()
+    });
+    let mut reduction = Reduction::None;
+    let mode = if settings.enabled {
+        state.duck_state
+    } else {
+        DuckState::Disabled
+    };
+    let status = match mode {
+        DuckState::Disabled => "Auto ducking off".to_owned(),
+        _ if state.reason == "manual test" => "Test in progress".to_owned(),
+        DuckState::Ducking | DuckState::Ducked => {
+            if let Some(normal) = lowered_from
+                && !state.active_triggers.is_empty()
+            {
+                reduction = Reduction::Triggered;
+                format!("Lowered from {:.0}%", normal * 100.0)
+            } else {
+                "Trigger active".to_owned()
+            }
+        }
+        DuckState::Holding | DuckState::Releasing => {
+            if lowered_from.is_some() {
+                reduction = Reduction::Recovering;
+            }
+            if mode == DuckState::Holding {
+                "Holding"
+            } else {
+                "Release in progress"
+            }
+            .to_owned()
+        }
+        DuckState::Normal if settings.trigger_processes.is_empty() => {
+            "Choose trigger apps".to_owned()
+        }
+        DuckState::Normal => "Waiting for a trigger".to_owned(),
+    };
+    PlaybackFeedback {
+        status,
+        volume: Some(format!("{:.0}%", current * 100.0)),
+        reduction,
+    }
+}
+
+fn missing_triggers<'a, 's>(
+    settings: &'a AppSettings,
+    sessions: impl Iterator<Item = (&'s ProcessName, SessionState)>,
+) -> Vec<&'a str> {
+    let present: HashSet<_> = sessions
+        .filter_map(|(name, state)| (state != SessionState::Expired).then_some(name))
+        .collect();
+    settings
+        .trigger_processes
+        .iter()
+        .filter(|name| *name != &settings.target_process_name && !present.contains(*name))
+        .map(ProcessName::as_str)
+        .collect()
+}
+
+fn detection_details(settings: &AppSettings) -> String {
+    match settings.trigger_mode {
+        TriggerMode::Activity => "Active sessions trigger ducking even when silent.".to_owned(),
+        TriggerMode::Level => format!(
+            "Triggers at {} dB or louder.\n{}.",
+            settings.threshold_db,
+            release_hint(settings)
+        ),
+    }
+}
+
+fn detection_rule(settings: &AppSettings) -> Element<'static, Message> {
+    let (heading, hint) = match settings.trigger_mode {
+        TriggerMode::Activity => (
+            row![text("Session activity").font(FONT_UI_BOLD).size(TEXT_BASE)],
+            "Includes silent sessions".to_owned(),
+        ),
+        TriggerMode::Level => (
+            row![
+                text("Audio level").font(FONT_UI_BOLD).size(TEXT_BASE),
+                text(format!("{} dB", settings.threshold_db))
+                    .font(FONT_MONO_BOLD)
+                    .size(TEXT_BASE),
+            ]
+            .spacing(SP_2)
+            .align_y(Alignment::Center),
+            release_hint(settings),
+        ),
+    };
+    details(
+        column![heading, text(hint).size(TEXT_XS).style(theme::muted_text)]
+            .spacing(SP_1)
+            .width(Length::Fill),
+        detection_details(settings),
+    )
+}
+
+fn view_feedback<'a>(
+    settings: &AppSettings,
+    feedback: PlaybackFeedback,
+    missing: &[&str],
+) -> Element<'a, Message> {
+    let target = settings.target_process_name.as_str().to_owned();
+    let mut music = row![details(Name::Title(target.clone()).view(), target)]
+        .width(Length::Fill)
+        .align_y(Alignment::Center)
+        .spacing(SP_2);
+    if let Some(volume) = feedback.volume {
+        music = music.push(
+            text(volume)
+                .font(FONT_MONO_BOLD)
+                .size(TEXT_BASE)
+                .style(theme::accent_text),
+        );
+    }
+    let playback = column![
+        music,
+        text(feedback.status).size(TEXT_XS).style(theme::muted_text),
+    ]
+    .spacing(SP_1)
+    .width(Length::Fill);
+    let summary = row![playback, detection_rule(settings)].spacing(SP_4);
+    let mut caption = column![summary].spacing(SP_2);
+    if !missing.is_empty() || settings.trigger_processes.is_empty() {
+        let mut hint = row![].spacing(SP_2).align_y(Alignment::Center);
+        if !missing.is_empty() {
+            let names = missing.join(", ");
+            hint = hint
+                .push(
+                    text("No trigger session")
+                        .size(TEXT_XS)
+                        .style(theme::muted_text),
+                )
+                .push(details(Name::App(names.clone()).view(), names));
+        }
+        caption = caption.push(
+            hint.push(
+                button(text("Edit triggers").size(TEXT_XS))
+                    .padding([SP_1, SP_2])
+                    .style(theme::secondary_button)
+                    .on_press(Message::SelectTab(Tab::Controls)),
+            ),
+        );
+    }
+    caption.into()
+}
+
 /// Renders the `Sessions` tab with live audio sessions and adaptive meter levels.
 pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Message> {
+    let missing = missing_triggers(
+        state.settings,
+        state
+            .sessions
+            .iter()
+            .filter(|s| !s.is_system_sounds)
+            .map(|s| (&s.process_name, s.state)),
+    );
+    let feedback = playback_feedback(state);
+    let reduction = feedback.reduction;
     let rows = build_session_rows(state.sessions, state.settings, state.active_triggers);
-
-    let caption = text("Highlighted apps are lowering the music volume.")
-        .size(TEXT_XS)
-        .style(theme::muted_text);
+    let caption = view_feedback(state.settings, feedback, &missing);
 
     let header = container(
         row![
@@ -220,7 +425,7 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
 
     let list_content: Element<'a, Message> = if rows.is_empty() {
         container(
-            text("No active audio sessions on the default output device. Start playing audio in any app to see it here.")
+            text("No audio sessions on this output. Play audio in an app to see it here.")
                 .size(TEXT_SM)
                 .style(theme::muted_text),
         )
@@ -230,7 +435,7 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
     } else {
         let mut list = column![].spacing(SP_1).width(Length::Fill);
         for item in rows {
-            list = list.push(view_session_row(item, state.icon_cache));
+            list = list.push(view_session_row(item, state.icon_cache, reduction));
         }
         list.into()
     };
@@ -259,7 +464,11 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
         .into()
 }
 
-fn view_session_row<'a>(item: SessionRow<'a>, icon_cache: &AppIconCache) -> Element<'a, Message> {
+fn view_session_row<'a>(
+    item: SessionRow<'a>,
+    icon_cache: &AppIconCache,
+    reduction: Reduction,
+) -> Element<'a, Message> {
     let icon_widget: Element<'a, Message> = item
         .exe_path
         .and_then(|path| icon_cache.get(path))
@@ -272,6 +481,12 @@ fn view_session_row<'a>(item: SessionRow<'a>, icon_cache: &AppIconCache) -> Elem
         .width(ICON_COL_WIDTH)
         .align_y(Alignment::Center);
 
+    let highlight = reduction.highlight(&item);
+    let secondary = if highlight == SessionRowHighlight::Normal {
+        theme::TEXT_MUTED
+    } else {
+        theme::TEXT_PRIMARY
+    };
     let state_text = match item.state {
         SessionState::Active => text("Active")
             .size(TEXT_XS)
@@ -280,7 +495,7 @@ fn view_session_row<'a>(item: SessionRow<'a>, icon_cache: &AppIconCache) -> Elem
         SessionState::Inactive => text("Inactive")
             .size(TEXT_XS)
             .wrapping(text::Wrapping::None)
-            .style(theme::muted_text)
+            .color(secondary)
             .width(STATE_COL_WIDTH),
         SessionState::Expired => text("Expired")
             .size(TEXT_XS)
@@ -289,46 +504,26 @@ fn view_session_row<'a>(item: SessionRow<'a>, icon_cache: &AppIconCache) -> Elem
             .width(STATE_COL_WIDTH),
     };
 
-    let highlight = if item.is_causing_duck {
-        SessionRowHighlight::CausingDuck
-    } else {
-        SessionRowHighlight::Normal
+    let level_widget = text(item.level_text)
+        .font(FONT_MONO)
+        .size(TEXT_XS)
+        .wrapping(text::Wrapping::None)
+        .width(LEVEL_COL_WIDTH);
+    let level_widget = match highlight {
+        SessionRowHighlight::CausingDuck => level_widget.style(theme::accent_text),
+        SessionRowHighlight::DuckedTarget => level_widget.style(theme::success_text),
+        SessionRowHighlight::Normal => level_widget,
     };
 
-    let level_widget = if item.is_causing_duck {
-        text(item.level_text)
-            .font(FONT_MONO)
-            .size(TEXT_XS)
-            .wrapping(text::Wrapping::None)
-            .style(theme::accent_text)
-            .width(LEVEL_COL_WIDTH)
-    } else {
-        text(item.level_text)
-            .font(FONT_MONO)
-            .size(TEXT_XS)
-            .wrapping(text::Wrapping::None)
-            .width(LEVEL_COL_WIDTH)
-    };
-
-    let role_label = role_display_label(item.role, highlight);
-    let role_widget = match (highlight, item.role) {
-        (SessionRowHighlight::CausingDuck, _) | (_, SessionRole::Trigger) => text(role_label)
-            .font(FONT_UI_BOLD)
-            .size(TEXT_XS)
-            .wrapping(text::Wrapping::None)
-            .style(theme::accent_text)
-            .width(ROLE_COL_WIDTH),
-        (SessionRowHighlight::Normal, SessionRole::Target) => text(role_label)
-            .font(FONT_UI_BOLD)
-            .size(TEXT_XS)
-            .wrapping(text::Wrapping::None)
-            .style(theme::success_text)
-            .width(ROLE_COL_WIDTH),
-        (SessionRowHighlight::Normal, SessionRole::None) => text("")
-            .size(TEXT_XS)
-            .wrapping(text::Wrapping::None)
-            .style(theme::faint_text)
-            .width(ROLE_COL_WIDTH),
+    let role_widget = text(role_display_label(item.role, highlight))
+        .font(FONT_UI_BOLD)
+        .size(TEXT_XS)
+        .wrapping(text::Wrapping::None)
+        .width(ROLE_COL_WIDTH);
+    let role_widget = match item.role {
+        SessionRole::Trigger => role_widget.style(theme::accent_text),
+        SessionRole::Target => role_widget.style(theme::success_text),
+        SessionRole::None => role_widget,
     };
 
     container(
@@ -342,7 +537,7 @@ fn view_session_row<'a>(item: SessionRow<'a>, icon_cache: &AppIconCache) -> Elem
                 .font(FONT_MONO)
                 .size(TEXT_XS)
                 .wrapping(text::Wrapping::None)
-                .style(theme::muted_text)
+                .color(secondary)
                 .width(PID_COL_WIDTH),
             state_text,
             level_widget,
@@ -366,13 +561,119 @@ mod tests {
     use deskduck_core::{AppSettings, ProcessName};
 
     use super::{
-        SessionRole, SessionRowInput, apply_meter_updates_by, build_session_rows_from_iter,
-        format_level_db, role_display_label,
+        Reduction, SessionRole, SessionRowInput, apply_meter_updates_by,
+        build_session_rows_from_iter, format_level_db, role_display_label,
     };
     use crate::theme::SessionRowHighlight;
 
     fn proc_name(raw: &str) -> ProcessName {
         ProcessName::new(raw).expect("valid test process name")
+    }
+
+    #[test]
+    fn ducking_needs_a_measured_drop_for_the_current_music_app() {
+        use super::{AppIconCache, DuckState, SessionsViewState, TargetVolume, playback_feedback};
+
+        let settings = AppSettings {
+            enabled: true,
+            target_process_name: proc_name("Music"),
+            trigger_processes: vec![proc_name("Call")],
+            pending_restore_target: Some(proc_name("music")),
+            pending_restore_volume: Some(0.8),
+            ..AppSettings::default()
+        };
+        let triggers = HashSet::from([proc_name("Call")]);
+        let mut state = SessionsViewState {
+            sessions: &[],
+            settings: &settings,
+            target_volume: TargetVolume::Checking,
+            duck_state: DuckState::Ducked,
+            reason: "",
+            active_triggers: &triggers,
+            icon_cache: &AppIconCache::default(),
+        };
+        for reading in [
+            TargetVolume::Checking,
+            TargetVolume::NoSession,
+            TargetVolume::Unavailable,
+        ] {
+            state.target_volume = reading;
+            let feedback = playback_feedback(&state);
+            assert_eq!(feedback.reduction, Reduction::None);
+            assert!(feedback.volume.is_none());
+        }
+        for volume in [0.8, 0.799, 1.0] {
+            state.target_volume = TargetVolume::Measured(volume);
+            assert_eq!(playback_feedback(&state).reduction, Reduction::None);
+        }
+        state.target_volume = TargetVolume::Measured(0.2);
+        let feedback = playback_feedback(&state);
+        assert_eq!(feedback.reduction, Reduction::Triggered);
+        assert_eq!(feedback.status, "Lowered from 80%");
+        assert_eq!(feedback.volume.as_deref(), Some("20%"));
+
+        state.reason = "manual test";
+        assert_eq!(playback_feedback(&state).reduction, Reduction::None);
+        state.reason = "";
+        for phase in [DuckState::Holding, DuckState::Releasing] {
+            state.duck_state = phase;
+            assert_eq!(playback_feedback(&state).reduction, Reduction::Recovering);
+            state.target_volume = TargetVolume::Measured(0.8);
+            assert_eq!(playback_feedback(&state).reduction, Reduction::None);
+            state.target_volume = TargetVolume::Measured(0.2);
+        }
+        for phase in [DuckState::Normal, DuckState::Disabled] {
+            state.duck_state = phase;
+            assert_eq!(playback_feedback(&state).reduction, Reduction::None);
+        }
+        state.duck_state = DuckState::Ducking;
+        let other = AppSettings {
+            pending_restore_target: Some(proc_name("Other")),
+            ..settings.clone()
+        };
+        state.settings = &other;
+        assert_eq!(playback_feedback(&state).reduction, Reduction::None);
+        state.settings = &settings;
+        let idle = HashSet::new();
+        state.active_triggers = &idle;
+        assert_eq!(playback_feedback(&state).reduction, Reduction::None);
+    }
+
+    #[test]
+    fn missing_triggers_include_expired_but_not_idle_or_target_sessions() {
+        let settings = AppSettings {
+            target_process_name: proc_name("Music"),
+            trigger_processes: ["Music", "Meeting", "Browser", "Studio", "Game"]
+                .map(proc_name)
+                .to_vec(),
+            ..AppSettings::default()
+        };
+        let sessions = [
+            (&proc_name("meeting"), SessionState::Inactive),
+            (&proc_name("Browser"), SessionState::Active),
+            (&proc_name("Studio"), SessionState::Expired),
+        ];
+        assert_eq!(
+            super::missing_triggers(&settings, sessions.into_iter()),
+            ["Studio", "Game"]
+        );
+    }
+
+    #[test]
+    fn detection_rule_tracks_the_controls_threshold_and_release_condition() {
+        let mut settings = AppSettings {
+            trigger_mode: super::TriggerMode::Activity,
+            threshold_db: -48.0,
+            ..AppSettings::default()
+        };
+        assert!(super::detection_details(&settings).contains("silent"));
+        settings.trigger_mode = super::TriggerMode::Level;
+        assert_eq!(
+            super::detection_details(&settings),
+            "Triggers at -48 dB or louder.\nReleases below -51 dB."
+        );
+        settings.threshold_db = -60.0;
+        assert!(super::detection_details(&settings).contains("Releases when inactive"));
     }
 
     #[test]
@@ -483,6 +784,29 @@ mod tests {
         let rows = build_session_rows_from_iter(inputs, &settings, &active_triggers);
         assert_eq!(rows.len(), 4, "expired session must be omitted");
 
+        for (phase, target, trigger) in [
+            (
+                Reduction::None,
+                SessionRowHighlight::Normal,
+                SessionRowHighlight::Normal,
+            ),
+            (
+                Reduction::Triggered,
+                SessionRowHighlight::DuckedTarget,
+                SessionRowHighlight::CausingDuck,
+            ),
+            (
+                Reduction::Recovering,
+                SessionRowHighlight::DuckedTarget,
+                SessionRowHighlight::Normal,
+            ),
+        ] {
+            assert_eq!(phase.highlight(&rows[0]), target);
+            assert_eq!(phase.highlight(&rows[1]), trigger);
+            assert_eq!(phase.highlight(&rows[2]), SessionRowHighlight::Normal);
+            assert_eq!(phase.highlight(&rows[3]), SessionRowHighlight::Normal);
+        }
+
         // Target takes precedence over Trigger.
         assert_eq!(rows[0].role, SessionRole::Target, "Spotify is TARGET");
         assert!(!rows[0].is_causing_duck, "target is not causing duck");
@@ -503,11 +827,14 @@ mod tests {
     }
 
     #[test]
-    fn role_display_label_shows_ducking_for_active_duck_trigger() {
+    fn only_the_reduced_target_is_labeled_ducked() {
         assert_eq!(
             role_display_label(SessionRole::Trigger, SessionRowHighlight::CausingDuck),
-            "DUCKING",
-            "active ducking trigger must display DUCKING text cue"
+            "TRIGGER"
+        );
+        assert_eq!(
+            role_display_label(SessionRole::Target, SessionRowHighlight::DuckedTarget),
+            "DUCKED"
         );
         assert_eq!(
             role_display_label(SessionRole::Trigger, SessionRowHighlight::Normal),
