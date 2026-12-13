@@ -350,7 +350,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "deskduck-app"
-version = "2.0.0-beta"
+version = "2.0.0-beta.2"
 dependencies = [
  "crossbeam-channel",
  "deskduck-audio",
@@ -366,7 +366,7 @@ dependencies = [
 
 [[package]]
 name = "deskduck-audio"
-version = "2.0.0-beta"
+version = "2.0.0-beta.2"
 dependencies = [
  "crossbeam-channel",
  "deskduck-core",
@@ -377,7 +377,7 @@ dependencies = [
 
 [[package]]
 name = "deskduck-core"
-version = "2.0.0-beta"
+version = "2.0.0-beta.2"
 dependencies = [
  "serde",
  "serde_json",
