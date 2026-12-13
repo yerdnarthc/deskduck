@@ -5,7 +5,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use deskduck_audio::{AudioSessionSnapshot, SILENCE_FLOOR_DB, SessionState, TargetVolume};
+use deskduck_audio::{
+    AudioSessionSnapshot, SILENCE_FLOOR_DB, SessionState, TargetSessionVolume, TargetVolume,
+};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
 use iced::advanced::widget::{
     self, Operation,
@@ -122,6 +124,7 @@ pub(crate) const fn role_display_label(
 /// View-model row for one live Windows audio session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SessionRow<'a> {
+    session_id: &'a str,
     pub(crate) label: &'a str,
     pub(crate) process_name: &'a str,
     pub(crate) pid: u32,
@@ -156,6 +159,7 @@ pub(crate) struct SessionsViewState<'a> {
     pub(crate) sessions: &'a [AudioSessionSnapshot],
     pub(crate) settings: &'a AppSettings,
     pub(crate) target_volume: TargetVolume,
+    pub(crate) session_volumes: &'a [TargetSessionVolume],
     pub(crate) duck_state: DuckState,
     pub(crate) reason: &'a str,
     pub(crate) active_triggers: &'a HashSet<ProcessName>,
@@ -209,6 +213,7 @@ pub(crate) fn build_session_rows<'a>(
 ) -> Vec<SessionRow<'a>> {
     build_session_rows_from_iter(
         sessions.iter().map(|s| SessionRowInput {
+            session_id: &s.session_id,
             process_name: &s.process_name,
             display_name: &s.display_name,
             pid: s.pid,
@@ -223,6 +228,7 @@ pub(crate) fn build_session_rows<'a>(
 }
 
 struct SessionRowInput<'a> {
+    session_id: &'a str,
     process_name: &'a ProcessName,
     display_name: &'a str,
     pid: u32,
@@ -281,6 +287,7 @@ fn build_session_rows_from_iter<'a>(
                         .is_some_and(|db| peaks.get(s.process_name) == Some(&db)));
 
             SessionRow {
+                session_id: s.session_id,
                 label: crate::controls::app_label(s.process_name.as_str(), s.display_name),
                 process_name: s.process_name.as_str(),
                 pid: s.pid,
@@ -305,9 +312,9 @@ enum Reduction {
 }
 
 impl Reduction {
-    fn highlight(self, item: &SessionRow<'_>) -> SessionRowHighlight {
+    fn highlight(self, item: &SessionRow<'_>, lowered_from: Option<f32>) -> SessionRowHighlight {
         match (self, item.role) {
-            (Self::Triggered | Self::Recovering, SessionRole::Target) => {
+            (Self::Triggered | Self::Recovering, SessionRole::Target) if lowered_from.is_some() => {
                 SessionRowHighlight::DuckedTarget
             }
             (Self::Triggered, SessionRole::Trigger) if item.is_causing_duck => {
@@ -331,18 +338,24 @@ fn playback_feedback(state: &SessionsViewState<'_>) -> PlaybackFeedback {
         volume: None,
         reduction: Reduction::None,
     };
-    let current = match state.target_volume {
-        TargetVolume::Measured(value) => value,
+    let volume = match state.target_volume {
+        TargetVolume::Measured(value) => Some(format!("{:.0}%", value * 100.0)),
+        TargetVolume::Mixed => Some("Mixed".to_owned()),
         TargetVolume::Checking => return unavailable("Checking audio session"),
         TargetVolume::NoSession => return unavailable("No session. Start playback."),
-        TargetVolume::Unavailable => return unavailable("Check audio output"),
+        TargetVolume::Unavailable if state.session_volumes.is_empty() => {
+            return unavailable("Check audio output");
+        }
+        TargetVolume::Unavailable => None,
     };
-
-    // A trigger requests ducking. Only confirm it against this target's captured
-    // baseline, comparing the same whole percentages that the user sees.
-    let lowered_from = settings.pending_restore_volume.filter(|normal| {
-        settings.pending_restore_target.as_ref() == Some(&settings.target_process_name)
-            && (current * 100.0).round() < (*normal * 100.0).round()
+    let mut lowered = state
+        .session_volumes
+        .iter()
+        .filter_map(|reading| reading.lowered_from);
+    let lowered_from = lowered.next();
+    let same_baseline = lowered_from.is_some_and(|first| {
+        lowered
+            .all(|other| ((other * 100.0).round() - (first * 100.0).round()).abs() < f32::EPSILON)
     });
     let mut reduction = Reduction::None;
     let mode = if settings.enabled {
@@ -358,7 +371,17 @@ fn playback_feedback(state: &SessionsViewState<'_>) -> PlaybackFeedback {
                 && !state.active_triggers.is_empty()
             {
                 reduction = Reduction::Triggered;
-                format!("Lowered from {:.0}%", normal * 100.0)
+                if same_baseline
+                    && matches!(state.target_volume, TargetVolume::Measured(_))
+                    && state
+                        .session_volumes
+                        .iter()
+                        .all(|s| s.lowered_from.is_some())
+                {
+                    format!("Lowered from {:.0}%", normal * 100.0)
+                } else {
+                    "Music volume lowered".to_owned()
+                }
             } else {
                 "Trigger active".to_owned()
             }
@@ -374,6 +397,7 @@ fn playback_feedback(state: &SessionsViewState<'_>) -> PlaybackFeedback {
             }
             .to_owned()
         }
+        DuckState::Normal if volume.is_none() => "Check audio output".to_owned(),
         DuckState::Normal if settings.trigger_processes.is_empty() => {
             "Choose trigger apps".to_owned()
         }
@@ -381,7 +405,7 @@ fn playback_feedback(state: &SessionsViewState<'_>) -> PlaybackFeedback {
     };
     PlaybackFeedback {
         status,
-        volume: Some(format!("{:.0}%", current * 100.0)),
+        volume,
         reduction,
     }
 }
@@ -540,11 +564,16 @@ pub(crate) fn view_sessions<'a>(state: &SessionsViewState<'a>) -> Element<'a, Me
     } else {
         let mut list = column![].spacing(SP_1).width(Length::Fill);
         for item in rows {
+            let volume = state
+                .session_volumes
+                .iter()
+                .find(|reading| reading.session_id == item.session_id);
             list = list.push(view_session_row(
                 item,
                 state.layout,
                 state.icon_cache,
                 reduction,
+                volume,
             ));
         }
         list.into()
@@ -603,6 +632,7 @@ fn view_session_row<'a>(
     layout: SessionLayout,
     icon_cache: &AppIconCache,
     reduction: Reduction,
+    volume: Option<&TargetSessionVolume>,
 ) -> Element<'a, Message> {
     let icon_widget: Element<'a, Message> = item
         .exe_path
@@ -616,7 +646,7 @@ fn view_session_row<'a>(
         .width(ICON_COL_WIDTH)
         .align_y(Alignment::Center);
 
-    let highlight = reduction.highlight(&item);
+    let highlight = reduction.highlight(&item, volume.and_then(|reading| reading.lowered_from));
     let secondary = highlight.secondary_text();
     let state_text = match item.state {
         SessionState::Active => text("Active")
@@ -656,6 +686,15 @@ fn view_session_row<'a>(
     };
     let process = if unavailable {
         format!("{process}\nLevel unavailable")
+    } else {
+        process
+    };
+    let process = if let Some(reading) = volume {
+        let label = reading.volume.map_or_else(
+            || "Volume unavailable".to_owned(),
+            |value| format!("Volume {:.0}%", value * 100.0),
+        );
+        format!("{process}\n{label}")
     } else {
         process
     };
@@ -737,6 +776,7 @@ mod tests {
             sessions: &[],
             settings: &settings,
             target_volume: TargetVolume::Checking,
+            session_volumes: &[],
             duck_state: DuckState::Ducked,
             reason: "",
             active_triggers: &triggers,
@@ -756,11 +796,34 @@ mod tests {
             state.target_volume = TargetVolume::Measured(volume);
             assert_eq!(playback_feedback(&state).reduction, Reduction::None);
         }
+        let lowered = [super::TargetSessionVolume {
+            session_id: "music".to_owned(),
+            volume: Some(0.2),
+            lowered_from: Some(0.8),
+        }];
+        state.session_volumes = &lowered;
         state.target_volume = TargetVolume::Measured(0.2);
         let feedback = playback_feedback(&state);
         assert_eq!(feedback.reduction, Reduction::Triggered);
         assert_eq!(feedback.status, "Lowered from 80%");
         assert_eq!(feedback.volume.as_deref(), Some("20%"));
+
+        let mixed = [
+            lowered[0].clone(),
+            super::TargetSessionVolume {
+                session_id: "other-music-session".to_owned(),
+                volume: Some(0.45),
+                lowered_from: None,
+            },
+        ];
+        state.target_volume = TargetVolume::Mixed;
+        state.session_volumes = &mixed;
+        let feedback = playback_feedback(&state);
+        assert_eq!(feedback.volume.as_deref(), Some("Mixed"));
+        assert_eq!(feedback.status, "Music volume lowered");
+        assert_eq!(feedback.reduction, Reduction::Triggered);
+        state.target_volume = TargetVolume::Measured(0.2);
+        state.session_volumes = &lowered;
 
         state.reason = "manual test";
         assert_eq!(playback_feedback(&state).reduction, Reduction::None);
@@ -769,21 +832,16 @@ mod tests {
             state.duck_state = phase;
             assert_eq!(playback_feedback(&state).reduction, Reduction::Recovering);
             state.target_volume = TargetVolume::Measured(0.8);
+            state.session_volumes = &[];
             assert_eq!(playback_feedback(&state).reduction, Reduction::None);
             state.target_volume = TargetVolume::Measured(0.2);
+            state.session_volumes = &lowered;
         }
         for phase in [DuckState::Normal, DuckState::Disabled] {
             state.duck_state = phase;
             assert_eq!(playback_feedback(&state).reduction, Reduction::None);
         }
         state.duck_state = DuckState::Ducking;
-        let other = AppSettings {
-            pending_restore_target: Some(proc_name("Other")),
-            ..settings.clone()
-        };
-        state.settings = &other;
-        assert_eq!(playback_feedback(&state).reduction, Reduction::None);
-        state.settings = &settings;
         let idle = HashSet::new();
         state.active_triggers = &idle;
         assert_eq!(playback_feedback(&state).reduction, Reduction::None);
@@ -890,6 +948,7 @@ mod tests {
         };
         let highlighted = |settings: &AppSettings, peak| {
             let input = |pid, process_name, state, peak_db| SessionRowInput {
+                session_id: "",
                 process_name,
                 pid,
                 state,
@@ -938,6 +997,7 @@ mod tests {
             ..AppSettings::default()
         };
         let input = |pid, state| SessionRowInput {
+            session_id: "",
             process_name: &music,
             display_name: " Music Player ",
             pid,
@@ -947,6 +1007,7 @@ mod tests {
             is_system_sounds: false,
         };
         let other = SessionRowInput {
+            session_id: "",
             process_name: &webview,
             display_name: "",
             ..input(1, SessionState::Active)
@@ -981,57 +1042,42 @@ mod tests {
         let sys = proc_name("SystemSounds");
         let expired = proc_name("OldApp");
 
+        let session = |process_name, pid, state, peak_db| SessionRowInput {
+            session_id: "",
+            process_name,
+            display_name: "",
+            pid,
+            state,
+            peak_db: Some(peak_db),
+            exe_path: None,
+            is_system_sounds: false,
+        };
         let inputs = [
             SessionRowInput {
-                process_name: &spotify,
-                display_name: "",
-                pid: 100,
-                state: SessionState::Active,
-                peak_db: Some(-14.2),
                 exe_path: Some(Path::new(r"C:\Spotify.exe")),
-                is_system_sounds: false,
+                ..session(&spotify, 100, SessionState::Active, -14.2)
             },
+            session(&fl, 200, SessionState::Active, -6.0),
+            session(&chrome, 300, SessionState::Inactive, -60.0),
             SessionRowInput {
-                process_name: &fl,
-                display_name: "",
-                pid: 200,
-                state: SessionState::Active,
-                peak_db: Some(-6.0),
-                exe_path: None,
-                is_system_sounds: false,
-            },
-            SessionRowInput {
-                process_name: &chrome,
-                display_name: "",
-                pid: 300,
-                state: SessionState::Inactive,
-                peak_db: Some(-60.0),
-                exe_path: None,
-                is_system_sounds: false,
-            },
-            SessionRowInput {
-                process_name: &sys,
-                display_name: "",
-                pid: 0,
-                state: SessionState::Active,
-                peak_db: Some(-20.0),
-                exe_path: None,
                 is_system_sounds: true,
+                ..session(&sys, 0, SessionState::Active, -20.0)
             },
-            SessionRowInput {
-                process_name: &expired,
-                display_name: "",
-                pid: 400,
-                state: SessionState::Expired,
-                peak_db: Some(-60.0),
-                exe_path: None,
-                is_system_sounds: false,
-            },
+            session(&expired, 400, SessionState::Expired, -60.0),
         ];
 
         let rows =
             build_session_rows_from_iter(inputs.into_iter().rev(), &settings, &active_triggers);
-        assert_eq!(rows.len(), 4, "expired session must be omitted");
+        assert_eq!(
+            rows.iter().map(|row| row.role).collect::<Vec<_>>(),
+            [
+                SessionRole::Target,
+                SessionRole::Trigger,
+                SessionRole::None,
+                SessionRole::None
+            ]
+        );
+        assert_eq!(rows[0].level_text.as_deref(), Some("-14 dB"));
 
         for (phase, target, trigger) in [
             (
@@ -1050,33 +1096,23 @@ mod tests {
                 SessionRowHighlight::Normal,
             ),
         ] {
-            assert_eq!(phase.highlight(&rows[0]), target);
-            assert_eq!(phase.highlight(&rows[1]), trigger);
-            assert_eq!(phase.highlight(&rows[2]), SessionRowHighlight::Normal);
-            assert_eq!(phase.highlight(&rows[3]), SessionRowHighlight::Normal);
+            assert_eq!(phase.highlight(&rows[0], Some(0.8)), target);
+            assert_eq!(phase.highlight(&rows[1], Some(0.8)), trigger);
+            assert_eq!(
+                phase.highlight(&rows[2], Some(0.8)),
+                SessionRowHighlight::Normal
+            );
+            assert_eq!(
+                phase.highlight(&rows[3], Some(0.8)),
+                SessionRowHighlight::Normal
+            );
         }
 
-        // Target takes precedence over Trigger.
-        assert_eq!(rows[0].role, SessionRole::Target, "Spotify is TARGET");
-        assert!(!rows[0].is_causing_duck, "target is not causing duck");
         assert_eq!(
-            rows[0].level_text.as_deref(),
-            Some("-14 dB"),
-            "rounded level"
+            Reduction::Triggered.highlight(&rows[0], None),
+            SessionRowHighlight::Normal,
+            "unconfirmed target sessions must not be labeled ducked"
         );
-
-        // Trigger currently in active_triggers is highlighted (case-insensitive).
-        assert_eq!(rows[1].role, SessionRole::Trigger, "FL64 is TRIGGER");
-        assert!(rows[1].is_causing_duck, "FL64 is causing duck");
-        assert_eq!(rows[1].level_text.as_deref(), Some("-6 dB"), "exact level");
-
-        // Unconfigured app has no role and no highlight.
-        assert_eq!(rows[2].role, SessionRole::None, "chrome has no role");
-        assert!(!rows[2].is_causing_duck, "chrome is not causing duck");
-
-        // System sounds never get a role or highlight.
-        assert_eq!(rows[3].role, SessionRole::None, "system sounds has no role");
-        assert!(!rows[3].is_causing_duck, "system sounds never causes duck");
     }
 
     #[test]

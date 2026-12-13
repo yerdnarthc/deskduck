@@ -54,7 +54,7 @@ const HELP_SECTIONS: &[(&str, &[&str])] = &[
             "Sessions lists the music app first, then triggers, then other apps. Each row is a Windows audio session. Hover over a name or press Ctrl+I to see full names and process IDs. Press Esc to collapse details.",
             "Use Page Up and Page Down to scroll, or Home and End to jump to the first or last row.",
             "N/A means the meter is unavailable. A measured level of -60 dB is the display floor.",
-            "During ducking, amber marks each trigger app’s loudest active session in Audio level mode, or all its active sessions in Session activity mode. The music app changes from TARGET to green DUCKED while its measured volume is reduced.",
+            "During ducking, amber marks each trigger app’s loudest active session in Audio level mode, or all its active sessions in Session activity mode. A music session turns green and reads DUCKED when its measured volume is below its own starting level. Mixed means the music sessions have different volumes. Hover over a music session or open details to see its volume.",
             "Apps under No trigger session have no audio session on this output. Choose Edit triggers to review the list in Controls. Opening Sessions enables 10 Hz meter polling; leaving the tab or closing to tray turns it off in Activity mode.",
             "Log: keeps the last 300 timestamped events, with Auto-scroll and Clear controls.",
             "dB (decibel): loudness scale where 0 dB is full scale and -60 dB is silence. Higher thresholds like -12 dB need louder audio; lower thresholds like -48 dB react to quieter audio.",

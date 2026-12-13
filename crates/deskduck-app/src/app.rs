@@ -5,7 +5,9 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use deskduck_audio::{AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState, TargetVolume};
+use deskduck_audio::{
+    AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState, TargetSessionVolume, TargetVolume,
+};
 use deskduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
 use iced::futures::Stream;
 use iced::futures::channel::mpsc::UnboundedReceiver;
@@ -117,6 +119,7 @@ pub(crate) struct DeskDuckApp {
     duck_state: DuckState,
     reason: String,
     target_volume: TargetVolume,
+    target_session_volumes: Vec<TargetSessionVolume>,
     device_name: String,
     sessions: Vec<AudioSessionSnapshot>,
     active_triggers: HashSet<ProcessName>,
@@ -169,6 +172,7 @@ impl DeskDuckApp {
             duck_state: initial_state,
             reason: String::new(),
             target_volume: TargetVolume::Checking,
+            target_session_volumes: Vec::new(),
             device_name: String::new(),
             sessions: Vec::new(),
             active_triggers: HashSet::new(),
@@ -345,6 +349,7 @@ impl DeskDuckApp {
             }
             Tab::Sessions => {
                 let view_state = SessionsViewState {
+                    session_volumes: &self.target_session_volumes,
                     layout: if self.session_details {
                         SessionLayout::Details
                     } else {
@@ -498,9 +503,14 @@ impl DeskDuckApp {
 
     fn handle_audio_event(&mut self, event: AudioEvent) -> Task<Message> {
         match event {
-            AudioEvent::TargetVolumeChanged { target, volume } => {
+            AudioEvent::TargetVolumeChanged {
+                target,
+                volume,
+                sessions,
+            } => {
                 if target == self.settings.target_process_name {
                     self.target_volume = volume;
+                    self.target_session_volumes = sessions;
                 }
             }
             AudioEvent::StateChanged {
@@ -538,6 +548,7 @@ impl DeskDuckApp {
                 self.settings = updated;
                 if target_changed {
                     self.target_volume = TargetVolume::Checking;
+                    self.target_session_volumes.clear();
                     self.target_input = self.settings.target_process_name.as_str().to_owned();
                 }
                 if let Some(tray) = self.tray.as_ref() {
@@ -574,6 +585,7 @@ impl DeskDuckApp {
             process_name,
         ) {
             self.target_volume = TargetVolume::Checking;
+            self.target_session_volumes.clear();
             self.persist_and_apply_settings();
         }
     }

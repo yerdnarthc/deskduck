@@ -292,7 +292,7 @@ impl ControlsViewState<'_> {
             TargetVolume::Checking => return "Checking audio".to_owned(),
             TargetVolume::NoSession => return "Start music playback".to_owned(),
             TargetVolume::Unavailable => return "Check audio output".to_owned(),
-            TargetVolume::Measured(_) => {}
+            TargetVolume::Measured(_) | TargetVolume::Mixed => {}
         }
         if self.reason == "manual test" {
             return "Test in progress".to_owned();
@@ -326,10 +326,12 @@ impl ControlsViewState<'_> {
             TargetVolume::Checking => Some("Checking the audio session..."),
             TargetVolume::NoSession => Some("Play music in the app to test."),
             TargetVolume::Unavailable => Some("Check your audio output."),
-            TargetVolume::Measured(_) if self.duck_state != DuckState::Normal => {
+            TargetVolume::Measured(_) | TargetVolume::Mixed
+                if self.duck_state != DuckState::Normal =>
+            {
                 Some("Wait for normal volume to test.")
             }
-            TargetVolume::Measured(_) => None,
+            TargetVolume::Measured(_) | TargetVolume::Mixed => None,
         }
     }
 }
@@ -411,6 +413,7 @@ fn view_volume(state: &ControlsViewState<'_>) -> Element<'static, Message> {
         .spacing(SP_1)
         .align_y(Alignment::Center)
         .into(),
+        TargetVolume::Mixed => label("Mixed volumes").into(),
         TargetVolume::Checking => label("Checking...").into(),
         TargetVolume::NoSession => label("No audio session").into(),
         TargetVolume::Unavailable => label("Volume unavailable").into(),

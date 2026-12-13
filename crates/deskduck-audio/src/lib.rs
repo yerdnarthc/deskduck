@@ -102,6 +102,17 @@ pub enum TargetVolume {
     Unavailable,
     /// Measured Windows session volume in the range 0..=1.
     Measured(f32),
+    /// The measured sessions disagree at whole-percent display precision.
+    Mixed,
+}
+
+/// Measured volume for one session of the selected music app.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TargetSessionVolume {
+    pub session_id: String,
+    pub volume: Option<f32>,
+    /// This session's volume before `DeskDuck` first wrote to it, when reduced.
+    pub lowered_from: Option<f32>,
 }
 
 /// Events emitted by the dedicated WASAPI audio worker thread.
@@ -112,6 +123,7 @@ pub enum AudioEvent {
     TargetVolumeChanged {
         target: ProcessName,
         volume: TargetVolume,
+        sessions: Vec<TargetSessionVolume>,
     },
     /// `DuckEngine` state, reason, volume, or active triggers changed.
     StateChanged {
