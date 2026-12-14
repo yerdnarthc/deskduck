@@ -308,8 +308,7 @@ components:
     textColor: "{colors.TEXT_MUTED}"
   update-banner:
     backgroundColor: "{colors.SURFACE}"
-    rounded: "{rounded.control}"
-    padding: 8px 12px
+    padding: 8px 16px
 ---
 
 # Design System: MuscDuck

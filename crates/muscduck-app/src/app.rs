@@ -40,8 +40,8 @@ use crate::sessions::{
 };
 use crate::shutdown::ShutdownCoordinator;
 use crate::theme::{
-    self, FONT_MONO_BOLD, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, StatusDotTone, TEXT_BASE, TEXT_SM,
-    TEXT_XS, TabHighlight,
+    self, FONT_MONO_BOLD, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TEXT_XS,
+    TabHighlight,
 };
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 use crate::updater::{
@@ -873,10 +873,6 @@ impl UpdateBannerLayout {
 }
 
 fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'_, Message> {
-    let dot = container(Space::new())
-        .width(8.0)
-        .height(8.0)
-        .style(theme::status_dot_style(StatusDotTone::Active));
     let title = text("Update available")
         .font(FONT_UI_BOLD)
         .size(TEXT_SM)
@@ -886,7 +882,7 @@ fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'
         .size(TEXT_SM)
         .style(theme::accent_text)
         .wrapping(text::Wrapping::None);
-    let heading = row![dot, title, version]
+    let heading = row![title, version]
         .spacing(SP_2)
         .align_y(Alignment::Center);
 
@@ -912,8 +908,8 @@ fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'
                 .size(TEXT_SM)
                 .wrapping(text::Wrapping::None),
         )
-        .padding([SP_1, SP_3])
-        .style(theme::secondary_button)
+        .padding([SP_1, SP_2])
+        .style(theme::dropdown_row_button)
         .on_press(Message::OpenReleaseNotes)
         .into(),
         Message::OpenReleaseNotes,
@@ -949,12 +945,9 @@ fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'
                 .spacing(SP_2)
                 .align_y(Alignment::Center)
                 .width(Length::Fill);
-            let actions_row = container(
-                row![install, notes]
-                    .spacing(SP_2)
-                    .align_y(Alignment::Center),
-            )
-            .padding(iced::Padding::new(0.0).left(SP_4));
+            let actions_row = row![install, notes]
+                .spacing(SP_2)
+                .align_y(Alignment::Center);
             column![top_row, actions_row]
                 .spacing(SP_2)
                 .width(Length::Fill)
@@ -962,14 +955,10 @@ fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'
         }
     };
 
-    let card = container(content)
+    container(content)
         .width(Length::Fill)
-        .padding([SP_2, SP_3])
-        .style(theme::update_banner_container);
-
-    container(card)
-        .width(Length::Fill)
-        .padding(iced::Padding::new(0.0).top(SP_2).left(SP_4).right(SP_4))
+        .padding([SP_2, SP_4])
+        .style(theme::update_banner_container)
         .into()
 }
 

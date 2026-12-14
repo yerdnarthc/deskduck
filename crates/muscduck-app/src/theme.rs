@@ -131,11 +131,6 @@ pub(crate) fn header_bar_container(_theme: &Theme) -> container::Style {
 pub(crate) fn update_banner_container(_theme: &Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(SURFACE)),
-        border: Border {
-            color: ACCENT_SOFT_BORDER,
-            width: 1.0,
-            radius: Radius::new(6.0),
-        },
         ..container::Style::default()
     }
 }
