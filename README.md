@@ -232,7 +232,7 @@ Contributions are welcome. Check the [open issues](https://github.com/yerdnarthc
 
 Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
-MuscDuck runs locally on Windows with zero telemetry, analytics, or crash reporting. See [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md) for our full code signing policy, build integrity details, team roles, and privacy policy.
+MuscDuck collects zero telemetry, analytics, or crash reports. When **Check for updates** is enabled (default), it only contacts `github.com` / `api.github.com` over HTTPS to check GitHub Releases (verifying downloads with SHA-256 and Windows Authenticode when signed). Turn off **Check for updates** in the **Help** tab or set `"CheckForUpdates": false` in `%APPDATA%\MuscDuck\settings.json` for 100% offline use with zero network requests. See [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md) for the full code signing policy, build integrity details, team roles, and privacy policy.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
