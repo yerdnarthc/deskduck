@@ -637,7 +637,9 @@ impl MuscDuckApp {
     fn start_update_download(&mut self) -> Task<Message> {
         if matches!(
             self.download_state,
-            UpdateDownloadState::Downloading { .. } | UpdateDownloadState::Verifying
+            UpdateDownloadState::Downloading { .. }
+                | UpdateDownloadState::Verifying
+                | UpdateDownloadState::Ready { .. }
         ) {
             return Task::none();
         }
@@ -1055,7 +1057,7 @@ fn view_update_banner<'a>(
         UpdateDownloadState::Ready { .. } => ("Verified", false),
         UpdateDownloadState::Idle | UpdateDownloadState::Failed(_) => ("Install Update", true),
     };
-    let mut install_btn = button(
+    let install_btn = button(
         text(install_label)
             .font(FONT_UI_BOLD)
             .size(TEXT_SM)
@@ -1063,15 +1065,16 @@ fn view_update_banner<'a>(
     )
     .padding([SP_1, SP_3])
     .style(theme::primary_button);
-    if install_enabled {
-        install_btn = install_btn.on_press(Message::InstallUpdate);
-    }
-    let install = focus_canvas::action(
-        install_btn.into(),
-        Message::InstallUpdate,
-        Activation::EnterOrSpace,
-        0.0,
-    );
+    let install: Element<'a, Message> = if install_enabled {
+        focus_canvas::action(
+            install_btn.on_press(Message::InstallUpdate).into(),
+            Message::InstallUpdate,
+            Activation::EnterOrSpace,
+            0.0,
+        )
+    } else {
+        install_btn.into()
+    };
 
     let notes = focus_canvas::action(
         button(

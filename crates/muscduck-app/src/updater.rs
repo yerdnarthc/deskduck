@@ -1006,6 +1006,10 @@ fn http_download_to_file(
         .checked_sub(PROGRESS_EMIT_INTERVAL)
         .unwrap_or_else(Instant::now);
 
+    let mut chunk = vec![0u8; 64 * 1024];
+    let max_chunk_u32 =
+        u32::try_from(chunk.len()).map_err(|err| format!("download chunk size overflow: {err}"))?;
+
     loop {
         let mut available: u32 = 0;
         // SAFETY: `request` is a valid WinHTTP request handle with response headers received.
@@ -1014,16 +1018,14 @@ fn http_download_to_file(
         if available == 0 {
             break;
         }
-        let avail_usize =
-            usize::try_from(available).map_err(|err| format!("download size overflow: {err}"))?;
-        let mut chunk = vec![0u8; avail_usize];
+        let to_read = available.min(max_chunk_u32);
         let mut bytes_read: u32 = 0;
-        // SAFETY: `chunk` has `available` writable bytes.
+        // SAFETY: `chunk` has at least `to_read` writable bytes.
         unsafe {
             WinHttpReadData(
                 request.as_raw(),
                 chunk.as_mut_ptr().cast::<c_void>(),
-                available,
+                to_read,
                 &raw mut bytes_read,
             )
         }
