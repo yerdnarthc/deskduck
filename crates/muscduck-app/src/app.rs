@@ -3,7 +3,7 @@
 //! titlebar tinting, and the Gruvbox Dark tabbed UI.
 
 use std::collections::{HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use iced::futures::Stream;
@@ -49,7 +49,7 @@ use crate::theme::{
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 use crate::updater::{
     AutoCheckState, CheckSource, DownloadStart, PendingLaunch, UpdateChecker, UpdateEvent,
-    open_url_in_browser, replace_portable_exe,
+    open_url_in_browser, replace_portable_exe, spawn_silent_installer,
 };
 
 const DEFAULT_WINDOW_WIDTH: f32 = 520.0;
@@ -151,6 +151,7 @@ enum UpdateDownloadState {
     Idle,
     Downloading { downloaded: u64, total: Option<u64> },
     Verifying,
+    Installing,
     Failed(String),
 }
 
@@ -633,7 +634,9 @@ impl MuscDuckApp {
     fn start_update_download(&mut self) -> Task<Message> {
         if matches!(
             self.download_state,
-            UpdateDownloadState::Downloading { .. } | UpdateDownloadState::Verifying
+            UpdateDownloadState::Downloading { .. }
+                | UpdateDownloadState::Verifying
+                | UpdateDownloadState::Installing
         ) {
             return Task::none();
         }
@@ -732,7 +735,7 @@ impl MuscDuckApp {
                     "updater: verified update v{version} ({mode:?}) at {}",
                     path.display()
                 ));
-                return self.handoff_verified_update(path, &version, mode);
+                return self.handoff_verified_update(&path, &version, mode);
             }
             UpdateEvent::DownloadFailed {
                 user_message,
@@ -748,7 +751,7 @@ impl MuscDuckApp {
 
     fn handoff_verified_update(
         &mut self,
-        verified_path: PathBuf,
+        verified_path: &Path,
         version: &str,
         mode: InstallMode,
     ) -> Task<Message> {
@@ -760,21 +763,34 @@ impl MuscDuckApp {
 
         match mode {
             InstallMode::Installed => {
-                self.push_log(&format!(
-                    "updater: launching silent installer for v{version}"
-                ));
-                if let Ok(mut guard) = self.pending_launch.lock() {
-                    *guard = Some(PendingLaunch::Installer {
-                        path: verified_path,
-                        release_url,
-                    });
+                self.coordinator.shutdown_audio();
+                match spawn_silent_installer(verified_path) {
+                    Ok(()) => {
+                        self.push_log(&format!(
+                            "updater: launched silent installer for v{version}"
+                        ));
+                        self.download_state = UpdateDownloadState::Installing;
+                        self.snap_log_if_needed()
+                    }
+                    Err(detail) => {
+                        self.push_log(&format!("updater: {detail}"));
+                        let opened =
+                            !release_url.is_empty() && open_url_in_browser(&release_url).is_ok();
+                        let msg = if opened {
+                            "Could not launch installer. Opened release page."
+                        } else {
+                            "Could not launch installer. See Log for details."
+                        };
+                        self.download_state = UpdateDownloadState::Failed(msg.to_owned());
+                        self.update_banner = BannerVisibility::Visible;
+                        self.snap_log_if_needed()
+                    }
                 }
-                self.exit_cleanly()
             }
             InstallMode::Portable => {
                 let swap_result = std::env::current_exe()
                     .map_err(|err| format!("failed to resolve current executable: {err}"))
-                    .and_then(|current_exe| replace_portable_exe(&current_exe, &verified_path));
+                    .and_then(|current_exe| replace_portable_exe(&current_exe, verified_path));
                 match swap_result {
                     Ok(exe_path) => {
                         self.push_log(&format!("updater: relaunching portable build v{version}"));
@@ -1069,6 +1085,21 @@ fn view_update_banner_heading<'a>(
                 .align_y(Alignment::Center)
                 .into()
         }
+        UpdateDownloadState::Installing => {
+            let title = text("Installing")
+                .font(FONT_UI_BOLD)
+                .size(TEXT_SM)
+                .wrapping(text::Wrapping::None);
+            let version = text(format!("v{}...", manifest.version))
+                .font(FONT_MONO_BOLD)
+                .size(TEXT_SM)
+                .style(theme::accent_text)
+                .wrapping(text::Wrapping::None);
+            row![title, version]
+                .spacing(SP_2)
+                .align_y(Alignment::Center)
+                .into()
+        }
         UpdateDownloadState::Idle | UpdateDownloadState::Failed(_) => {
             let title = text("Update available")
                 .font(FONT_UI_BOLD)
@@ -1097,6 +1128,7 @@ fn view_update_banner<'a>(
     let (install_label, install_enabled) = match download_state {
         UpdateDownloadState::Downloading { .. } => ("Downloading...", false),
         UpdateDownloadState::Verifying => ("Verifying...", false),
+        UpdateDownloadState::Installing => ("Installing...", false),
         UpdateDownloadState::Idle | UpdateDownloadState::Failed(_) => ("Install Update", true),
     };
     let install_btn = button(

@@ -129,7 +129,8 @@ var
 begin
   // Fallback for silent upgrades if Windows Restart Manager did not relaunch
   // the hidden tray app (e.g. within Windows' 60-second restart cooldown).
-  if WizardSilent and InstallCompleted and WasRunningBeforeInstall and
+  if WizardSilent and InstallCompleted and
+     (WasRunningBeforeInstall or HasCommandLineSwitch('/RESTARTAPPLICATIONS')) and
      (not HasCommandLineSwitch('/NORESTARTAPPLICATIONS')) and
      (not CheckForMutexes(SINGLE_INSTANCE_MUTEX)) then
   begin

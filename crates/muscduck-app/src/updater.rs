@@ -46,13 +46,9 @@ pub(crate) const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const INNO_SILENT_ARGS: &[&str] = &["/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"];
 
-/// Deferred updater launch executed in `main` after audio shutdown and single-instance release.
+/// Deferred portable relaunch executed in `main` after audio shutdown and single-instance release.
 #[derive(Debug, Clone)]
 pub(crate) enum PendingLaunch {
-    Installer {
-        path: PathBuf,
-        release_url: String,
-    },
     Portable {
         exe_path: PathBuf,
         release_url: String,
@@ -1089,10 +1085,24 @@ fn old_portable_exe_path(exe_path: &Path) -> PathBuf {
 }
 
 fn cleanup_old_portable_exe_at(exe_path: &Path) {
-    let _ = fs::remove_file(old_portable_exe_path(exe_path));
+    let old_path = old_portable_exe_path(exe_path);
+    if !old_path.exists() || fs::remove_file(&old_path).is_ok() {
+        return;
+    }
+    let _ = thread::Builder::new()
+        .name("muscduck-old-cleanup".to_owned())
+        .spawn(move || {
+            for _ in 0..10 {
+                thread::sleep(Duration::from_millis(200));
+                if !old_path.exists() || fs::remove_file(&old_path).is_ok() {
+                    break;
+                }
+            }
+        });
 }
 
 /// Silently removes any leftover `MuscDuck.exe.old` next to the running executable.
+/// Retries briefly on a background thread if Windows is still releasing the previous process lock.
 pub(crate) fn cleanup_old_portable_exe() {
     if let Ok(exe_path) = std::env::current_exe() {
         cleanup_old_portable_exe_at(&exe_path);
@@ -1128,15 +1138,21 @@ pub(crate) fn replace_portable_exe(
     Ok(current_exe.to_path_buf())
 }
 
-/// Spawns the verified installer or replaced portable binary after the current instance
-/// has restored audio and released its single-instance mutex.
+/// Spawns the verified Inno Setup installer silently while the current instance is still alive
+/// so Inno Setup detects `SINGLE_INSTANCE_MUTEX`, closes `MuscDuck` cleanly via `WM_ENDSESSION`,
+/// upgrades in place, and relaunches the new version automatically.
+pub(crate) fn spawn_silent_installer(path: &Path) -> Result<(), String> {
+    Command::new(path)
+        .args(INNO_SILENT_ARGS)
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| format!("failed to launch installer: {err}"))
+}
+
+/// Spawns the replaced portable binary after the current instance has restored audio
+/// and released its single-instance mutex.
 pub(crate) fn launch_pending_update(pending: &PendingLaunch) {
     match pending {
-        PendingLaunch::Installer { path, release_url } => {
-            if Command::new(path).args(INNO_SILENT_ARGS).spawn().is_err() {
-                let _ = open_url_in_browser(release_url);
-            }
-        }
         PendingLaunch::Portable {
             exe_path,
             release_url,
