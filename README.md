@@ -113,7 +113,7 @@ https://github.com/user-attachments/assets/e6af1685-6954-495e-93ca-0be0da867962
     <td align="center">
       <img src="docs/screenshots/help.png" alt="MuscDuck Help tab" width="100%" />
       <br />
-      <strong>Help:</strong> built-in guide for setup, detection modes, and recovery.
+      <strong>Help:</strong> built-in guide for setup, detection modes, recovery, and update controls.
     </td>
   </tr>
 </table>
