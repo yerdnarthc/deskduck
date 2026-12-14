@@ -4,15 +4,21 @@
 use std::io::Cursor;
 use std::mem::size_of;
 use std::path::Path;
+use std::ptr;
 
 use muscduck_core::DuckState;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    NIF_GUID, NIF_INFO, NIIF_INFO, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_GUID, NIF_INFO, NIIF_LARGE_ICON, NIIF_NONE, NIIF_USER, NIM_MODIFY, NOTIFYICONDATAW,
+    Shell_NotifyIconW,
 };
-use windows::core::GUID;
+use windows::Win32::UI::WindowsAndMessaging::{
+    HICON, IMAGE_ICON, LR_DEFAULTSIZE, LR_SHARED, LoadImageW,
+};
+use windows::core::{GUID, PCWSTR};
 
 /// Win32 tray tooltip cap (matching `v1.0.1-beta` `TrayManager.cs`).
 pub(crate) const MAX_TOOLTIP_UTF16: usize = 63;
@@ -95,17 +101,14 @@ pub(crate) const fn status_label(state: DuckState) -> &'static str {
     }
 }
 
-/// Formats the tray tooltip (`"MuscDuck — STATUS — reason"`) and truncates safely
-/// so its UTF-16 length never exceeds [`MAX_TOOLTIP_UTF16`] (63 code units).
+/// Formats the tray tooltip (`"MuscDuck: STATUS"` or `"MuscDuck: STATUS (reason)"`)
+/// and truncates safely so its UTF-16 length never exceeds [`MAX_TOOLTIP_UTF16`] (63 code units).
 pub(crate) fn format_tray_tooltip(state: DuckState, reason: &str) -> String {
     let trimmed = reason.trim();
     let full = if trimmed.is_empty() {
-        format!("MuscDuck \u{2014} {}", status_label(state))
+        format!("MuscDuck: {}", status_label(state))
     } else {
-        format!(
-            "MuscDuck \u{2014} {} \u{2014} {trimmed}",
-            status_label(state)
-        )
+        format!("MuscDuck: {} ({trimmed})", status_label(state))
     };
 
     truncate_utf16(&full, MAX_TOOLTIP_UTF16)
@@ -303,12 +306,18 @@ impl TrayController {
             return;
         };
 
+        let (dw_info_flags, h_balloon_icon) = match load_app_balloon_icon() {
+            Some(hicon) => (NIIF_USER | NIIF_LARGE_ICON, hicon),
+            None => (NIIF_NONE, HICON::default()),
+        };
+
         let mut nid = NOTIFYICONDATAW {
             cbSize: cb_size,
             hWnd: self.session_hwnd,
             uFlags: NIF_GUID | NIF_INFO,
             guidItem: GUID::from_u128(self.guid),
-            dwInfoFlags: NIIF_INFO,
+            dwInfoFlags: dw_info_flags,
+            hBalloonIcon: h_balloon_icon,
             ..Default::default()
         };
 
@@ -317,6 +326,29 @@ impl TrayController {
 
         // SAFETY: `nid` is a properly sized `NOTIFYICONDATAW` with null-terminated UTF-16 buffers.
         let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const nid) };
+    }
+}
+
+fn load_app_balloon_icon() -> Option<HICON> {
+    // SAFETY: passing `None` retrieves the handle of the current executable module.
+    let module = unsafe { GetModuleHandleW(None) }.ok()?;
+    // SAFETY: resource ID 1 is the embedded `assets/app.ico` icon; `LR_SHARED` returns a
+    // system-managed shared handle that must not be destroyed by the caller.
+    let handle = unsafe {
+        LoadImageW(
+            Some(module.into()),
+            PCWSTR(ptr::without_provenance(1)),
+            IMAGE_ICON,
+            0,
+            0,
+            LR_DEFAULTSIZE | LR_SHARED,
+        )
+    }
+    .ok()?;
+    if handle.is_invalid() {
+        None
+    } else {
+        Some(HICON(handle.0))
     }
 }
 
@@ -393,17 +425,21 @@ mod tests {
 
     #[test]
     fn tooltip_formats_without_and_with_reason() {
-        assert_eq!(
-            format_tray_tooltip(DuckState::Normal, ""),
-            "MuscDuck \u{2014} READY"
+        let ready = format_tray_tooltip(DuckState::Normal, "");
+        assert_eq!(ready, "MuscDuck: READY");
+        assert!(
+            !ready.contains('\u{2014}'),
+            "tooltip must not use em-dashes"
         );
         assert_eq!(
             format_tray_tooltip(DuckState::Normal, "   "),
-            "MuscDuck \u{2014} READY"
+            "MuscDuck: READY"
         );
-        assert_eq!(
-            format_tray_tooltip(DuckState::Ducked, "Discord"),
-            "MuscDuck \u{2014} DUCKED \u{2014} Discord"
+        let ducked = format_tray_tooltip(DuckState::Ducked, "Discord");
+        assert_eq!(ducked, "MuscDuck: DUCKED (Discord)");
+        assert!(
+            !ducked.contains('\u{2014}'),
+            "tooltip must not use em-dashes"
         );
     }
 
