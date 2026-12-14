@@ -48,7 +48,8 @@ use crate::theme::{
 };
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 use crate::updater::{
-    AutoCheckState, CheckSource, DownloadStart, UpdateChecker, UpdateEvent, open_url_in_browser,
+    AutoCheckState, CheckSource, DownloadStart, PendingLaunch, UpdateChecker, UpdateEvent,
+    open_url_in_browser, replace_portable_exe,
 };
 
 const DEFAULT_WINDOW_WIDTH: f32 = 520.0;
@@ -124,6 +125,7 @@ pub(crate) struct BootConfig {
     pub(crate) settings: AppSettings,
     pub(crate) coordinator: Arc<ShutdownCoordinator>,
     pub(crate) updater: UpdateChecker,
+    pub(crate) pending_launch: Arc<Mutex<Option<PendingLaunch>>>,
     pub(crate) session_hwnd: HWND,
 }
 
@@ -147,16 +149,8 @@ enum ReleasePageAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum UpdateDownloadState {
     Idle,
-    Downloading {
-        downloaded: u64,
-        total: Option<u64>,
-    },
+    Downloading { downloaded: u64, total: Option<u64> },
     Verifying,
-    Ready {
-        path: PathBuf,
-        version: String,
-        mode: InstallMode,
-    },
     Failed(String),
 }
 
@@ -186,6 +180,7 @@ pub(crate) struct MuscDuckApp {
     tray: Option<TrayController>,
     coordinator: Arc<ShutdownCoordinator>,
     updater: UpdateChecker,
+    pending_launch: Arc<Mutex<Option<PendingLaunch>>>,
     available_update: Option<UpdateManifest>,
     update_banner: BannerVisibility,
     update_status: UpdateCheckStatus,
@@ -258,6 +253,7 @@ impl MuscDuckApp {
             tray,
             coordinator: config.coordinator,
             updater: config.updater,
+            pending_launch: config.pending_launch,
             available_update: None,
             update_banner: BannerVisibility::Visible,
             update_status: UpdateCheckStatus::Idle,
@@ -637,9 +633,7 @@ impl MuscDuckApp {
     fn start_update_download(&mut self) -> Task<Message> {
         if matches!(
             self.download_state,
-            UpdateDownloadState::Downloading { .. }
-                | UpdateDownloadState::Verifying
-                | UpdateDownloadState::Ready { .. }
+            UpdateDownloadState::Downloading { .. } | UpdateDownloadState::Verifying
         ) {
             return Task::none();
         }
@@ -738,11 +732,7 @@ impl MuscDuckApp {
                     "updater: verified update v{version} ({mode:?}) at {}",
                     path.display()
                 ));
-                self.download_state = UpdateDownloadState::Ready {
-                    path,
-                    version,
-                    mode,
-                };
+                return self.handoff_verified_update(path, &version, mode);
             }
             UpdateEvent::DownloadFailed {
                 user_message,
@@ -754,6 +744,65 @@ impl MuscDuckApp {
             }
         }
         self.snap_log_if_needed()
+    }
+
+    fn handoff_verified_update(
+        &mut self,
+        verified_path: PathBuf,
+        version: &str,
+        mode: InstallMode,
+    ) -> Task<Message> {
+        let release_url = self
+            .available_update
+            .as_ref()
+            .map(|m| m.release_url.clone())
+            .unwrap_or_default();
+
+        match mode {
+            InstallMode::Installed => {
+                self.push_log(&format!(
+                    "updater: launching silent installer for v{version}"
+                ));
+                if let Ok(mut guard) = self.pending_launch.lock() {
+                    *guard = Some(PendingLaunch::Installer {
+                        path: verified_path,
+                        release_url,
+                    });
+                }
+                self.exit_cleanly()
+            }
+            InstallMode::Portable => {
+                let swap_result = std::env::current_exe()
+                    .map_err(|err| format!("failed to resolve current executable: {err}"))
+                    .and_then(|current_exe| replace_portable_exe(&current_exe, &verified_path));
+                match swap_result {
+                    Ok(exe_path) => {
+                        self.push_log(&format!("updater: relaunching portable build v{version}"));
+                        if let Ok(mut guard) = self.pending_launch.lock() {
+                            *guard = Some(PendingLaunch::Portable {
+                                exe_path,
+                                release_url,
+                            });
+                        }
+                        self.exit_cleanly()
+                    }
+                    Err(detail) => {
+                        self.push_log(&format!("updater: portable self-replace failed: {detail}"));
+                        if !release_url.is_empty()
+                            && let Err(err) = open_url_in_browser(&release_url)
+                        {
+                            self.push_log(&format!("updater: failed to open release page: {err}"));
+                        }
+                        self.download_state = UpdateDownloadState::Failed(
+                            "Could not replace portable executable. Opened release page."
+                                .to_owned(),
+                        );
+                        self.update_banner = BannerVisibility::Visible;
+                        self.snap_log_if_needed()
+                    }
+                }
+            }
+        }
     }
 
     fn handle_audio_event(&mut self, event: AudioEvent) -> Task<Message> {
@@ -1010,22 +1059,6 @@ fn view_update_banner_heading<'a>(
                 .align_y(Alignment::Center)
                 .into()
         }
-        UpdateDownloadState::Ready { version, .. } => {
-            let title = text("Update verified")
-                .font(FONT_UI_BOLD)
-                .size(TEXT_SM)
-                .style(theme::success_text)
-                .wrapping(text::Wrapping::None);
-            let ver = text(format!("v{version}"))
-                .font(FONT_MONO_BOLD)
-                .size(TEXT_SM)
-                .style(theme::success_text)
-                .wrapping(text::Wrapping::None);
-            row![title, ver]
-                .spacing(SP_2)
-                .align_y(Alignment::Center)
-                .into()
-        }
         UpdateDownloadState::Idle | UpdateDownloadState::Failed(_) => {
             let title = text("Update available")
                 .font(FONT_UI_BOLD)
@@ -1054,7 +1087,6 @@ fn view_update_banner<'a>(
     let (install_label, install_enabled) = match download_state {
         UpdateDownloadState::Downloading { .. } => ("Downloading...", false),
         UpdateDownloadState::Verifying => ("Verifying...", false),
-        UpdateDownloadState::Ready { .. } => ("Verified", false),
         UpdateDownloadState::Idle | UpdateDownloadState::Failed(_) => ("Install Update", true),
     };
     let install_btn = button(

@@ -33,7 +33,7 @@ use crate::session_end::SessionEndWatcher;
 use crate::shutdown::ShutdownCoordinator;
 use crate::single_instance::SingleInstance;
 use crate::tray::parse_menu_action;
-use crate::updater::{AutoCheckState, UpdateChecker};
+use crate::updater::{AutoCheckState, PendingLaunch, UpdateChecker};
 
 /// Bounded 2-thread executor for `iced::daemon` so a tray app does not spawn
 /// one worker thread per logical CPU core.
@@ -68,6 +68,9 @@ fn main() -> ExitCode {
         Err(_) => return ExitCode::FAILURE,
     };
 
+    // Clean up any leftover MuscDuck.exe.old from a previous portable self-replace.
+    updater::cleanup_old_portable_exe();
+
     // Opt native Win32 tray menus into Windows dark mode before creating any menu.
     dark_mode::enable_dark_menus();
 
@@ -100,36 +103,17 @@ fn main() -> ExitCode {
 
     let _ = session_end::register_application_restart();
 
-    TrayIconEvent::set_event_handler(Some({
-        let tx = daemon_tx.clone();
-        move |event| {
-            if matches!(
-                event,
-                TrayIconEvent::DoubleClick {
-                    button: MouseButton::Left,
-                    ..
-                }
-            ) {
-                let _ = tx.unbounded_send(DaemonEvent::ShowWindow);
-            }
-        }
-    }));
-
-    MenuEvent::set_event_handler(Some(Arc::new({
-        let tx = daemon_tx;
-        move |event: MenuEvent| {
-            if let Some(action) = parse_menu_action(&event.id) {
-                let _ = tx.unbounded_send(DaemonEvent::TrayAction(action));
-            }
-        }
-    })));
+    install_tray_event_handlers(daemon_tx);
 
     install_daemon_receiver(daemon_rx);
+
+    let pending_launch: Arc<Mutex<Option<PendingLaunch>>> = Arc::new(Mutex::new(None));
 
     let boot_config = Mutex::new(Some(BootConfig {
         settings,
         coordinator: Arc::clone(&coordinator),
         updater,
+        pending_launch: Arc::clone(&pending_launch),
         session_hwnd: session_watcher.hwnd(),
     }));
 
@@ -162,9 +146,40 @@ fn main() -> ExitCode {
     drop(session_watcher);
     drop(single_instance);
 
+    if let Some(pending) = pending_launch
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.take())
+    {
+        updater::launch_pending_update(&pending);
+    }
+
     if run_result.is_ok() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     }
+}
+
+fn install_tray_event_handlers(daemon_tx: mpsc::UnboundedSender<DaemonEvent>) {
+    TrayIconEvent::set_event_handler(Some({
+        let tx = daemon_tx.clone();
+        move |event| {
+            if matches!(
+                event,
+                TrayIconEvent::DoubleClick {
+                    button: MouseButton::Left,
+                    ..
+                }
+            ) {
+                let _ = tx.unbounded_send(DaemonEvent::ShowWindow);
+            }
+        }
+    }));
+
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
+        if let Some(action) = parse_menu_action(&event.id) {
+            let _ = daemon_tx.unbounded_send(DaemonEvent::TrayAction(action));
+        }
+    })));
 }
