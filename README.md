@@ -84,6 +84,9 @@ https://github.com/user-attachments/assets/e6af1685-6954-495e-93ca-0be0da867962
 - ⌨️ **Fast Gruvbox Dark UI with full keyboard control.**<br />
   Embedded fonts, crisp keyboard focus rings, and shortcuts to switch tabs or toggle ducking without taking your hands off the keyboard.
 
+- 🔄 **Lightweight in-app updates, with full opt-out.**<br />
+  Checks GitHub Releases in the background or on demand in Help, verifies downloads with SHA-256 and Authenticode, restores your music volume first, and upgrades silently (or self-replaces the portable `.exe`). Turn off **Check for updates** in Help for 100% offline use.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Screenshots
@@ -161,6 +164,8 @@ Press Ctrl+Tab or Ctrl+Shift+Tab to switch between Controls, Sessions, Log, and 
 
 Before every duck, MuscDuck saves your pre-duck volume. If the music app closes or MuscDuck exits unexpectedly, it restores the session when the app returns, unless you manually raised the volume yourself.
 
+When an update is available, an inline banner and tray menu entry let you install it directly; you can also check manually or disable automatic checks from **Help**.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Performance
@@ -200,9 +205,9 @@ cargo test --workspace
 
 | Crate | Responsibility |
 | --- | --- |
-| [muscduck-core](crates/muscduck-core) | Pure safe Rust ducking engine, process matching, recovery logic, and JSON settings |
+| [muscduck-core](crates/muscduck-core) | Pure safe Rust ducking engine, process matching, recovery logic, JSON settings, and update verification |
 | [muscduck-audio](crates/muscduck-audio) | Windows Core Audio (WASAPI) on a dedicated COM thread, session callbacks, and meters |
-| [muscduck-app](crates/muscduck-app) | `iced` daemon, `tiny-skia` UI, system tray, single-instance handoff, and shutdown handling |
+| [muscduck-app](crates/muscduck-app) | `iced` daemon, `tiny-skia` UI, system tray, single-instance handoff, WinHTTP auto-updater, and shutdown handling |
 
 See [docs/monitor-cli.md](docs/monitor-cli.md) for testing WASAPI session monitoring without the UI.
 
