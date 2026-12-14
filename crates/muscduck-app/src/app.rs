@@ -606,16 +606,21 @@ impl MuscDuckApp {
         Task::none()
     }
 
-    fn open_update_release_page(&mut self, log_open: ReleasePageAction) -> Task<Message> {
-        if let Some(manifest) = self.available_update.clone() {
-            match open_url_in_browser(&manifest.release_url) {
-                Ok(()) if log_open == ReleasePageAction::Install => self.push_log(&format!(
-                    "updater: opening release page for v{}",
-                    manifest.version
-                )),
-                Ok(()) => {}
-                Err(err) => self.push_log(&format!("updater: failed to open release page: {err}")),
-            }
+    fn open_update_release_page(&mut self, action: ReleasePageAction) -> Task<Message> {
+        let log_msg =
+            self.available_update.as_ref().and_then(|manifest| {
+                match open_url_in_browser(&manifest.release_url) {
+                    Ok(()) if action == ReleasePageAction::Install => Some(format!(
+                        "updater: opening release page for v{}",
+                        manifest.version
+                    )),
+                    Ok(()) => None,
+                    Err(err) => Some(format!("updater: failed to open release page: {err}")),
+                }
+            });
+        if let Some(msg) = log_msg {
+            self.push_log(&msg);
+            return self.snap_log_if_needed();
         }
         Task::none()
     }

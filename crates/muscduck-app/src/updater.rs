@@ -576,8 +576,9 @@ fn read_response_body(request: &WinHttpHandle) -> Result<Vec<u8>, String> {
             )
         }
         .map_err(|err| format!("WinHttpReadData: {err}"))?;
-        let read_usize =
-            usize::try_from(bytes_read).map_err(|err| format!("read count overflow: {err}"))?;
+        let read_usize = usize::try_from(bytes_read)
+            .map_err(|err| format!("read count overflow: {err}"))?
+            .min(chunk.len());
         if read_usize == 0 {
             break;
         }
