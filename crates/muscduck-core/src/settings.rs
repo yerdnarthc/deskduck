@@ -72,6 +72,7 @@ pub struct AppSettings {
     pub pending_restore_volume: Option<f32>,
     #[serde(serialize_with = "serialize_optional_process_name")]
     pub pending_restore_target: Option<ProcessName>,
+    pub check_for_updates: bool,
 }
 
 #[expect(
@@ -102,6 +103,7 @@ impl Default for AppSettings {
             threshold_db: DEFAULT_THRESHOLD_DB,
             pending_restore_volume: None,
             pending_restore_target: None,
+            check_for_updates: true,
         }
     }
 }
@@ -308,6 +310,8 @@ struct RawAppSettings {
     pending_restore_volume: Option<f32>,
     #[serde(default)]
     pending_restore_target: String,
+    #[serde(default = "default_true")]
+    check_for_updates: bool,
 }
 
 impl From<RawAppSettings> for AppSettings {
@@ -343,6 +347,7 @@ impl From<RawAppSettings> for AppSettings {
             threshold_db: clamp_finite(raw.threshold_db, -60.0, 0.0, DEFAULT_THRESHOLD_DB),
             pending_restore_volume,
             pending_restore_target,
+            check_for_updates: raw.check_for_updates,
         };
         settings.normalize();
         settings

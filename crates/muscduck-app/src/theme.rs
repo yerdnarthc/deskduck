@@ -128,6 +128,18 @@ pub(crate) fn header_bar_container(_theme: &Theme) -> container::Style {
     }
 }
 
+pub(crate) fn update_banner_container(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(ACCENT_SOFT)),
+        border: Border {
+            color: ACCENT_SOFT_BORDER,
+            width: 1.0,
+            radius: Radius::new(0.0),
+        },
+        ..container::Style::default()
+    }
+}
+
 pub(crate) fn list_box_container(_theme: &Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(BG_HARD)),
@@ -210,6 +222,12 @@ pub(crate) fn success_text(_theme: &Theme) -> text::Style {
 pub(crate) fn faint_text(_theme: &Theme) -> text::Style {
     text::Style {
         color: Some(TEXT_FAINT),
+    }
+}
+
+pub(crate) fn danger_text(_theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(DANGER),
     }
 }
 
@@ -472,7 +490,7 @@ mod tests {
     use super::{
         SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, dropdown_row_button,
         gruvbox_theme, header_bar_container, list_box_container, primary_button, secondary_button,
-        session_row_container, status_dot_style, tab_button,
+        session_row_container, status_dot_style, tab_button, update_banner_container,
     };
 
     #[test]
@@ -576,6 +594,10 @@ mod tests {
         assert_no_shadow(
             "header_bar_container",
             header_bar_container(&theme).shadow.color.a,
+        );
+        assert_no_shadow(
+            "update_banner_container",
+            update_banner_container(&theme).shadow.color.a,
         );
         assert_no_shadow(
             "list_box_container",

@@ -17,6 +17,7 @@ mod shutdown;
 mod single_instance;
 mod theme;
 mod tray;
+mod updater;
 
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -32,6 +33,7 @@ use crate::session_end::SessionEndWatcher;
 use crate::shutdown::ShutdownCoordinator;
 use crate::single_instance::SingleInstance;
 use crate::tray::parse_menu_action;
+use crate::updater::{AutoCheckState, UpdateChecker};
 
 /// Bounded 2-thread executor for `iced::daemon` so a tray app does not spawn
 /// one worker thread per logical CPU core.
@@ -71,7 +73,13 @@ fn main() -> ExitCode {
 
     let settings = AppSettings::load_default();
 
+    let updater = UpdateChecker::spawn(
+        AutoCheckState::from(settings.check_for_updates),
+        daemon_tx.clone(),
+    );
+
     let Ok(coordinator) = ShutdownCoordinator::start(settings.clone(), daemon_tx.clone()) else {
+        updater.shutdown();
         drop(single_instance);
         return ExitCode::FAILURE;
     };
@@ -121,6 +129,7 @@ fn main() -> ExitCode {
     let boot_config = Mutex::new(Some(BootConfig {
         settings,
         coordinator: Arc::clone(&coordinator),
+        updater,
         session_hwnd: session_watcher.hwnd(),
     }));
 
