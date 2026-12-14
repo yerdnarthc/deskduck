@@ -3,6 +3,7 @@
 //! titlebar tinting, and the Gruvbox Dark tabbed UI.
 
 use std::collections::{HashSet, VecDeque};
+use std::f32::consts::{FRAC_PI_2, TAU};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -10,11 +11,17 @@ use iced::futures::Stream;
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::futures::stream;
 use iced::keyboard::{self, Key, Modifiers, key::Named};
+use iced::widget::canvas::{
+    self, Frame, Geometry, LineCap, Path as CanvasPath, Stroke, path as canvas_path,
+};
 use iced::widget::{
     Space, button, column, container, image, operation, row, scrollable, text, toggler,
 };
 use iced::window::raw_window_handle::RawWindowHandle;
-use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, widget, window};
+use iced::{
+    Alignment, Element, Length, Radians, Rectangle, Renderer, Size, Subscription, Task, Theme,
+    mouse, widget, window,
+};
 use muscduck_audio::{
     AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState, TargetSessionVolume, TargetVolume,
 };
@@ -1035,6 +1042,75 @@ impl UpdateBannerLayout {
     }
 }
 
+fn download_progress_fraction(downloaded: u64, total: Option<u64>) -> f32 {
+    let Some(total) = total.filter(|&t| t > 0) else {
+        return 0.0;
+    };
+    let permille = (downloaded.saturating_mul(1000) / total).min(1000);
+    f32::from(u16::try_from(permille).unwrap_or(1000)) / 1000.0
+}
+
+struct CircularProgress {
+    fraction: f32,
+}
+
+impl canvas::Program<Message> for CircularProgress {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let center = frame.center();
+        let radius = (bounds.width.min(bounds.height) * 0.5 - 1.5).max(1.0);
+        let track = CanvasPath::circle(center, radius);
+        frame.stroke(
+            &track,
+            Stroke::default()
+                .with_color(theme::BORDER_COLOR)
+                .with_width(2.2),
+        );
+        if self.fraction >= 0.999 {
+            frame.stroke(
+                &track,
+                Stroke::default().with_color(theme::ACCENT).with_width(2.2),
+            );
+        } else if self.fraction > 0.0 {
+            let sweep = self.fraction.clamp(0.0, 1.0) * TAU;
+            let arc = CanvasPath::new(|p| {
+                p.arc(canvas_path::Arc {
+                    center,
+                    radius,
+                    start_angle: Radians(-FRAC_PI_2),
+                    end_angle: Radians(-FRAC_PI_2 + sweep),
+                });
+            });
+            frame.stroke(
+                &arc,
+                Stroke::default()
+                    .with_color(theme::ACCENT)
+                    .with_width(2.2)
+                    .with_line_cap(LineCap::Round),
+            );
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+fn circular_progress(fraction: f32) -> Element<'static, Message> {
+    iced::widget::canvas(CircularProgress {
+        fraction: fraction.clamp(0.0, 1.0),
+    })
+    .width(16.0)
+    .height(16.0)
+    .into()
+}
+
 fn format_download_progress(downloaded: u64, total: Option<u64>) -> String {
     if let Some(total) = total.filter(|&t| t > 0) {
         let pct = downloaded.saturating_mul(100) / total;
@@ -1050,7 +1126,7 @@ fn view_update_banner_heading<'a>(
     download_state: &'a UpdateDownloadState,
 ) -> Element<'a, Message> {
     match download_state {
-        UpdateDownloadState::Downloading { downloaded, total } => {
+        UpdateDownloadState::Downloading { .. } => {
             let title = text("Downloading")
                 .font(FONT_UI_BOLD)
                 .size(TEXT_SM)
@@ -1060,12 +1136,7 @@ fn view_update_banner_heading<'a>(
                 .size(TEXT_SM)
                 .style(theme::accent_text)
                 .wrapping(text::Wrapping::None);
-            let progress = text(format_download_progress(*downloaded, *total))
-                .font(FONT_MONO_BOLD)
-                .size(TEXT_SM)
-                .style(theme::muted_text)
-                .wrapping(text::Wrapping::None);
-            row![title, version, progress]
+            row![title, version]
                 .spacing(SP_2)
                 .align_y(Alignment::Center)
                 .into()
@@ -1118,37 +1189,75 @@ fn view_update_banner_heading<'a>(
     }
 }
 
+fn view_update_install_button(download_state: &UpdateDownloadState) -> Element<'static, Message> {
+    match download_state {
+        UpdateDownloadState::Downloading { downloaded, total } => button(
+            row![
+                circular_progress(download_progress_fraction(*downloaded, *total)),
+                text(format_download_progress(*downloaded, *total))
+                    .font(FONT_MONO_BOLD)
+                    .size(TEXT_SM)
+                    .wrapping(text::Wrapping::None),
+            ]
+            .spacing(SP_2)
+            .align_y(Alignment::Center),
+        )
+        .padding([SP_1, SP_3])
+        .style(theme::progress_button)
+        .into(),
+        UpdateDownloadState::Verifying => button(
+            row![
+                circular_progress(1.0),
+                text("Verifying...")
+                    .font(FONT_UI_BOLD)
+                    .size(TEXT_SM)
+                    .wrapping(text::Wrapping::None),
+            ]
+            .spacing(SP_2)
+            .align_y(Alignment::Center),
+        )
+        .padding([SP_1, SP_3])
+        .style(theme::progress_button)
+        .into(),
+        UpdateDownloadState::Installing => button(
+            row![
+                circular_progress(1.0),
+                text("Installing...")
+                    .font(FONT_UI_BOLD)
+                    .size(TEXT_SM)
+                    .wrapping(text::Wrapping::None),
+            ]
+            .spacing(SP_2)
+            .align_y(Alignment::Center),
+        )
+        .padding([SP_1, SP_3])
+        .style(theme::progress_button)
+        .into(),
+        UpdateDownloadState::Idle | UpdateDownloadState::Failed(_) => focus_canvas::action(
+            button(
+                text("Install Update")
+                    .font(FONT_UI_BOLD)
+                    .size(TEXT_SM)
+                    .wrapping(text::Wrapping::None),
+            )
+            .padding([SP_1, SP_3])
+            .style(theme::primary_button)
+            .on_press(Message::InstallUpdate)
+            .into(),
+            Message::InstallUpdate,
+            Activation::EnterOrSpace,
+            0.0,
+        ),
+    }
+}
+
 fn view_update_banner<'a>(
     manifest: &'a UpdateManifest,
     download_state: &'a UpdateDownloadState,
     window_width: f32,
 ) -> Element<'a, Message> {
     let heading = view_update_banner_heading(manifest, download_state);
-
-    let (install_label, install_enabled) = match download_state {
-        UpdateDownloadState::Downloading { .. } => ("Downloading...", false),
-        UpdateDownloadState::Verifying => ("Verifying...", false),
-        UpdateDownloadState::Installing => ("Installing...", false),
-        UpdateDownloadState::Idle | UpdateDownloadState::Failed(_) => ("Install Update", true),
-    };
-    let install_btn = button(
-        text(install_label)
-            .font(FONT_UI_BOLD)
-            .size(TEXT_SM)
-            .wrapping(text::Wrapping::None),
-    )
-    .padding([SP_1, SP_3])
-    .style(theme::primary_button);
-    let install: Element<'a, Message> = if install_enabled {
-        focus_canvas::action(
-            install_btn.on_press(Message::InstallUpdate).into(),
-            Message::InstallUpdate,
-            Activation::EnterOrSpace,
-            0.0,
-        )
-    } else {
-        install_btn.into()
-    };
+    let install = view_update_install_button(download_state);
 
     let notes = focus_canvas::action(
         button(
@@ -1438,5 +1547,13 @@ mod tests {
         assert_eq!(super::format_download_progress(150, Some(100)), "100%");
         assert_eq!(super::format_download_progress(1_572_864, None), "1.5 MB");
         assert_eq!(super::format_download_progress(0, Some(0)), "0.0 MB");
+    }
+
+    #[test]
+    fn download_progress_fraction_clamps_to_unit_interval() {
+        assert!((super::download_progress_fraction(0, Some(100)) - 0.0).abs() < f32::EPSILON);
+        assert!((super::download_progress_fraction(50, Some(100)) - 0.5).abs() < f32::EPSILON);
+        assert!((super::download_progress_fraction(200, Some(100)) - 1.0).abs() < f32::EPSILON);
+        assert!((super::download_progress_fraction(50, None) - 0.0).abs() < f32::EPSILON);
     }
 }

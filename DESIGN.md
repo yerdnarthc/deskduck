@@ -306,6 +306,12 @@ components:
     padding: 4px 8px
     typography: "{typography.caption}"
     textColor: "{colors.TEXT_MUTED}"
+  button-progress:
+    rounded: "{rounded.control}"
+    padding: 4px 12px
+    typography: "{typography.setting}"
+    backgroundColor: "{colors.BG_BASE}"
+    textColor: "{colors.TEXT_PRIMARY}"
   update-banner:
     backgroundColor: "{colors.SURFACE}"
     padding: 8px 16px

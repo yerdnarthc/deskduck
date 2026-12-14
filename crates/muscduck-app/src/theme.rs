@@ -304,6 +304,20 @@ pub(crate) fn secondary_button(_theme: &Theme, status: button::Status) -> button
     }
 }
 
+pub(crate) fn progress_button(_theme: &Theme, _status: button::Status) -> button::Style {
+    button::Style {
+        background: Some(Background::Color(BG_BASE)),
+        text_color: TEXT_PRIMARY,
+        border: Border {
+            color: ACCENT_SOFT_BORDER,
+            width: 1.0,
+            radius: Radius::new(6.0),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
 pub(crate) fn ghost_button(_theme: &Theme, status: button::Status) -> button::Style {
     let (bg, text_color) = match status {
         button::Status::Active => (Color::TRANSPARENT, TEXT_MUTED),
@@ -505,7 +519,7 @@ mod tests {
     use super::{
         SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, dropdown_row_button,
         ghost_button, gruvbox_theme, header_bar_container, list_box_container, primary_button,
-        secondary_button, session_row_container, status_dot_style, tab_button,
+        progress_button, secondary_button, session_row_container, status_dot_style, tab_button,
         update_banner_container,
     };
 
@@ -661,6 +675,10 @@ mod tests {
                 dropdown_row_button(&theme, status).shadow.color.a,
             );
             assert_no_shadow("ghost_button", ghost_button(&theme, status).shadow.color.a);
+            assert_no_shadow(
+                "progress_button",
+                progress_button(&theme, status).shadow.color.a,
+            );
             for highlight in [TabHighlight::Active, TabHighlight::Inactive] {
                 assert_no_shadow(
                     "tab_button",
