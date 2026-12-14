@@ -24,12 +24,17 @@ Multi-factor authentication (MFA) is enforced on all GitHub and SignPath account
 
 ## Privacy Policy
 
-MuscDuck runs entirely locally on Windows:
+MuscDuck runs locally on Windows and transmits no personal data:
 
-- **Zero telemetry:** MuscDuck collects no telemetry, analytics, usage metrics, or crash reports.
+- **Zero telemetry:** MuscDuck collects no telemetry, analytics, user identifiers, usage metrics, or crash reports.
 - **No external data transfer:** No audio data, process lists, or personal information ever leaves your machine.
 - **Local configuration only:** Settings are stored locally in `%APPDATA%\MuscDuck\settings.json`.
-- **Optional future update checks:** If update checking is added in a future release, it will only query GitHub Releases and will be user-toggleable.
+- **Optional in-app update checks (enabled by default):**
+  - When enabled, MuscDuck uses Windows' built-in WinHTTP stack to check GitHub Releases 15 seconds after startup and at most once every 24 hours (or on demand via **Help -> Check now**).
+  - **Endpoints contacted:** `github.com` (direct `releases/latest/download/update-manifest.json` on stable builds, and release binary downloads when you click **Install Update**) and `api.github.com` (`/repos/yerdnarthc/muscduck/releases?per_page=5` with `If-None-Match` ETag caching on prerelease builds).
+  - **Minimal request metadata:** Requests send only standard HTTPS headers with a `MuscDuck/<version>` `User-Agent` (no user identifiers, cookies, or analytics payloads).
+  - **Integrity and trust verification:** Every downloaded update is verified against the release's exact SHA-256 digest in `update-manifest.json`, and against Windows Authenticode (`WinVerifyTrust`) whenever the running `MuscDuck.exe` is signed. Any checksum or signature failure deletes the temporary file immediately without executing it.
+  - **100% offline opt-out:** Uncheck **Check for updates** in the **Help** tab or set `"CheckForUpdates": false` in `%APPDATA%\MuscDuck\settings.json`. When disabled, MuscDuck makes zero network requests.
 
 ## System Changes & Uninstallation
 
