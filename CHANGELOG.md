@@ -5,7 +5,7 @@ All notable changes to MuscDuck will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0-beta.4] - 2026-12-14
 
 ### Added
 - Add circular progress ring inside update download button by @yerdnarthc
@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add background and manual update discovery by @yerdnarthc
 
 ### Changed
+- Switch git-cliff to github-keepachangelog template by @yerdnarthc
 - Document optional GitHub Releases update checks and opt-out by @yerdnarthc
 - Guard Ready button activation and reuse download buffer by @yerdnarthc
 - Show plain update-check errors in Help while keeping diagnostics in Log by @yerdnarthc
@@ -214,7 +215,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New Contributors
 * @yerdnarthc made their first contribution
 
-[unreleased]: https://github.com/yerdnarthc/muscduck/compare/v2.0.0-beta.3...HEAD
+[2.0.0-beta.4]: https://github.com/yerdnarthc/muscduck/compare/v2.0.0-beta.3...v2.0.0-beta.4
 [2.0.0-beta.3]: https://github.com/yerdnarthc/muscduck/compare/v2.0.0-beta.2...v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/yerdnarthc/muscduck/compare/v2.0.0-beta...v2.0.0-beta.2
 [2.0.0-beta]: https://github.com/yerdnarthc/muscduck/compare/v1.0.1-beta...v2.0.0-beta

@@ -1286,7 +1286,7 @@ dependencies = [
 
 [[package]]
 name = "muscduck-app"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 dependencies = [
  "crossbeam-channel",
  "futures-executor",
@@ -1302,7 +1302,7 @@ dependencies = [
 
 [[package]]
 name = "muscduck-audio"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 dependencies = [
  "crossbeam-channel",
  "muscduck-core",
@@ -1313,7 +1313,7 @@ dependencies = [
 
 [[package]]
 name = "muscduck-core"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 dependencies = [
  "semver",
  "serde",
