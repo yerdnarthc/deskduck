@@ -788,15 +788,25 @@ impl MuscDuckApp {
                     }
                     Err(detail) => {
                         self.push_log(&format!("updater: portable self-replace failed: {detail}"));
-                        if !release_url.is_empty()
-                            && let Err(err) = open_url_in_browser(&release_url)
-                        {
-                            self.push_log(&format!("updater: failed to open release page: {err}"));
-                        }
-                        self.download_state = UpdateDownloadState::Failed(
+                        let opened = if release_url.is_empty() {
+                            false
+                        } else {
+                            match open_url_in_browser(&release_url) {
+                                Ok(()) => true,
+                                Err(err) => {
+                                    self.push_log(&format!(
+                                        "updater: failed to open release page: {err}"
+                                    ));
+                                    false
+                                }
+                            }
+                        };
+                        let msg = if opened {
                             "Could not replace portable executable. Opened release page."
-                                .to_owned(),
-                        );
+                        } else {
+                            "Could not replace portable executable. See Log for details."
+                        };
+                        self.download_state = UpdateDownloadState::Failed(msg.to_owned());
                         self.update_banner = BannerVisibility::Visible;
                         self.snap_log_if_needed()
                     }

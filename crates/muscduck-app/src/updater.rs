@@ -44,8 +44,7 @@ use crate::app::DaemonEvent;
 
 pub(crate) const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub(crate) const INNO_SILENT_ARGS: &[&str] =
-    &["/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"];
+const INNO_SILENT_ARGS: &[&str] = &["/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"];
 
 /// Deferred updater launch executed in `main` after audio shutdown and single-instance release.
 #[derive(Debug, Clone)]
@@ -1083,13 +1082,13 @@ fn user_facing_download_error(detail: &str) -> &'static str {
     }
 }
 
-pub(crate) fn old_portable_exe_path(exe_path: &Path) -> PathBuf {
+fn old_portable_exe_path(exe_path: &Path) -> PathBuf {
     let mut name = exe_path.as_os_str().to_os_string();
     name.push(".old");
     PathBuf::from(name)
 }
 
-pub(crate) fn cleanup_old_portable_exe_at(exe_path: &Path) {
+fn cleanup_old_portable_exe_at(exe_path: &Path) {
     let _ = fs::remove_file(old_portable_exe_path(exe_path));
 }
 
