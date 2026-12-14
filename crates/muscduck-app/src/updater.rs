@@ -4,6 +4,7 @@ use std::ffi::c_void;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::ptr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,6 +43,17 @@ use windows::core::{PCWSTR, w};
 use crate::app::DaemonEvent;
 
 pub(crate) const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+const INNO_SILENT_ARGS: &[&str] = &["/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"];
+
+/// Deferred portable relaunch executed in `main` after audio shutdown and single-instance release.
+#[derive(Debug, Clone)]
+pub(crate) enum PendingLaunch {
+    Portable {
+        exe_path: PathBuf,
+        release_url: String,
+    },
+}
 
 const STABLE_MANIFEST_URL: &str =
     "https://github.com/yerdnarthc/muscduck/releases/latest/download/update-manifest.json";
@@ -1066,6 +1078,92 @@ fn user_facing_download_error(detail: &str) -> &'static str {
     }
 }
 
+fn old_portable_exe_path(exe_path: &Path) -> PathBuf {
+    let mut name = exe_path.as_os_str().to_os_string();
+    name.push(".old");
+    PathBuf::from(name)
+}
+
+fn cleanup_old_portable_exe_at(exe_path: &Path) {
+    let old_path = old_portable_exe_path(exe_path);
+    if !old_path.exists() || fs::remove_file(&old_path).is_ok() {
+        return;
+    }
+    let _ = thread::Builder::new()
+        .name("muscduck-old-cleanup".to_owned())
+        .spawn(move || {
+            for _ in 0..10 {
+                thread::sleep(Duration::from_millis(200));
+                if !old_path.exists() || fs::remove_file(&old_path).is_ok() {
+                    break;
+                }
+            }
+        });
+}
+
+/// Silently removes any leftover `MuscDuck.exe.old` next to the running executable.
+/// Retries briefly on a background thread if Windows is still releasing the previous process lock.
+pub(crate) fn cleanup_old_portable_exe() {
+    if let Ok(exe_path) = std::env::current_exe() {
+        cleanup_old_portable_exe_at(&exe_path);
+    }
+}
+
+fn move_file_with_copy_fallback(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if fs::rename(src, dst).is_ok() {
+        return Ok(());
+    }
+    fs::copy(src, dst)?;
+    let _ = fs::remove_file(src);
+    Ok(())
+}
+
+/// Replaces `current_exe` with `verified_new_exe` by renaming `current_exe` to `.old` first.
+/// On failure, restores `current_exe` from `.old` so the original executable remains intact.
+pub(crate) fn replace_portable_exe(
+    current_exe: &Path,
+    verified_new_exe: &Path,
+) -> Result<PathBuf, String> {
+    let old_path = old_portable_exe_path(current_exe);
+    let _ = fs::remove_file(&old_path);
+    fs::rename(current_exe, &old_path)
+        .map_err(|err| format!("failed to rename current executable: {err}"))?;
+
+    if let Err(err) = move_file_with_copy_fallback(verified_new_exe, current_exe) {
+        let _ = fs::remove_file(current_exe);
+        let _ = fs::rename(&old_path, current_exe);
+        return Err(format!("failed to place updated executable: {err}"));
+    }
+
+    Ok(current_exe.to_path_buf())
+}
+
+/// Spawns the verified Inno Setup installer silently while the current instance is still alive
+/// so Inno Setup detects `SINGLE_INSTANCE_MUTEX`, closes `MuscDuck` cleanly via `WM_ENDSESSION`,
+/// upgrades in place, and relaunches the new version automatically.
+pub(crate) fn spawn_silent_installer(path: &Path) -> Result<(), String> {
+    Command::new(path)
+        .args(INNO_SILENT_ARGS)
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| format!("failed to launch installer: {err}"))
+}
+
+/// Spawns the replaced portable binary after the current instance has restored audio
+/// and released its single-instance mutex.
+pub(crate) fn launch_pending_update(pending: &PendingLaunch) {
+    match pending {
+        PendingLaunch::Portable {
+            exe_path,
+            release_url,
+        } => {
+            if Command::new(exe_path).spawn().is_err() {
+                let _ = open_url_in_browser(release_url);
+            }
+        }
+    }
+}
+
 fn user_facing_check_error(detail: &str) -> &'static str {
     let lower = detail.to_ascii_lowercase();
     if lower.contains("0x80072ee7") || lower.contains("0x80072efd") || lower.contains("0x80072efe")
@@ -1082,9 +1180,78 @@ fn user_facing_check_error(detail: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::path::Path;
 
-    use super::{ParsedHttpsUrl, parse_https_url, update_temp_path, user_facing_check_error};
+    use super::{
+        ParsedHttpsUrl, cleanup_old_portable_exe_at, old_portable_exe_path, parse_https_url,
+        replace_portable_exe, update_temp_path, user_facing_check_error,
+    };
+
+    #[test]
+    fn old_portable_exe_path_appends_old_suffix() {
+        let exe = Path::new(r"C:\Apps\MuscDuck.exe");
+        assert_eq!(
+            old_portable_exe_path(exe),
+            Path::new(r"C:\Apps\MuscDuck.exe.old")
+        );
+    }
+
+    #[test]
+    fn cleanup_old_portable_exe_removes_leftover_old_file() {
+        let dir = std::env::temp_dir().join(format!("muscduck-cleanup-old-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let exe = dir.join("MuscDuck.exe");
+        let old = dir.join("MuscDuck.exe.old");
+        fs::write(&exe, b"current").expect("write exe");
+        fs::write(&old, b"previous").expect("write old");
+
+        cleanup_old_portable_exe_at(&exe);
+        assert!(exe.exists(), "current executable must remain intact");
+        assert!(!old.exists(), "leftover .old executable must be removed");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replace_portable_exe_swaps_and_rolls_back_on_failure() {
+        let dir =
+            std::env::temp_dir().join(format!("muscduck-portable-swap-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let exe = dir.join("MuscDuck.exe");
+        let new_exe = dir.join("MuscDuck-update-2.0.0.exe");
+        fs::write(&exe, b"old-binary").expect("write current exe");
+        fs::write(&new_exe, b"new-binary").expect("write new exe");
+
+        // Happy path swap
+        let placed = replace_portable_exe(&exe, &new_exe).expect("swap should succeed");
+        assert_eq!(placed, exe);
+        assert_eq!(fs::read(&exe).expect("read swapped exe"), b"new-binary");
+        assert_eq!(
+            fs::read(old_portable_exe_path(&exe)).expect("read .old backup"),
+            b"old-binary"
+        );
+        assert!(!new_exe.exists(), "source temp file should be moved");
+
+        // Rollback path when new binary is missing
+        let missing = dir.join("does-not-exist.exe");
+        assert!(
+            replace_portable_exe(&exe, &missing).is_err(),
+            "missing new binary must return an error"
+        );
+        assert_eq!(
+            fs::read(&exe).expect("original exe must be restored on rollback"),
+            b"new-binary"
+        );
+        assert!(
+            !old_portable_exe_path(&exe).exists(),
+            ".old must be renamed back on rollback"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn update_temp_path_validates_version_and_builds_filename() {
