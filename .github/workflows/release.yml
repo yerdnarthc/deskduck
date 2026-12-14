@@ -247,6 +247,8 @@ jobs:
       - name: Generate release notes
         if: steps.meta.outputs.is_tag == 'true'
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
           git-cliff --config cliff.toml --latest --strip header --output dist\release-notes.md
