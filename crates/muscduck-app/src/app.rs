@@ -39,7 +39,10 @@ use crate::sessions::{
     SESSION_LIST, SessionLayout, SessionsViewState, apply_meter_updates, view_sessions,
 };
 use crate::shutdown::ShutdownCoordinator;
-use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TabHighlight};
+use crate::theme::{
+    self, FONT_MONO_BOLD, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, StatusDotTone, TEXT_BASE, TEXT_SM,
+    TEXT_XS, TabHighlight,
+};
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 use crate::updater::{
     AutoCheckState, CheckSource, UpdateChecker, UpdateEvent, open_url_in_browser,
@@ -432,7 +435,7 @@ impl MuscDuckApp {
             .as_ref()
             .filter(|_| self.update_banner == BannerVisibility::Visible)
         {
-            root = root.push(view_update_banner(manifest));
+            root = root.push(view_update_banner(manifest, self.window_width));
         }
         root = root.push(body);
 
@@ -851,37 +854,77 @@ fn trim_tray_working_set() {
     let _ = unsafe { K32EmptyWorkingSet(process) };
 }
 
-fn view_update_banner(manifest: &UpdateManifest) -> Element<'_, Message> {
-    let label = text(format!("Update available: v{}", manifest.version))
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UpdateBannerLayout {
+    Inline,
+    Stacked,
+}
+
+impl UpdateBannerLayout {
+    const INLINE_MIN_WIDTH: f32 = 580.0;
+
+    fn for_width(window_width: f32) -> Self {
+        if window_width >= Self::INLINE_MIN_WIDTH {
+            Self::Inline
+        } else {
+            Self::Stacked
+        }
+    }
+}
+
+fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'_, Message> {
+    let dot = container(Space::new())
+        .width(8.0)
+        .height(8.0)
+        .style(theme::status_dot_style(StatusDotTone::Active));
+    let title = text("Update available")
         .font(FONT_UI_BOLD)
-        .size(TEXT_SM);
+        .size(TEXT_SM)
+        .wrapping(text::Wrapping::None);
+    let version = text(format!("v{}", manifest.version))
+        .font(FONT_MONO_BOLD)
+        .size(TEXT_SM)
+        .style(theme::accent_text)
+        .wrapping(text::Wrapping::None);
+    let heading = row![dot, title, version]
+        .spacing(SP_2)
+        .align_y(Alignment::Center);
 
     let install = focus_canvas::action(
-        button(text("Install Update").font(FONT_UI_BOLD).size(TEXT_SM))
-            .padding([SP_1, SP_3])
-            .style(theme::primary_button)
-            .on_press(Message::InstallUpdate)
-            .into(),
+        button(
+            text("Install Update")
+                .font(FONT_UI_BOLD)
+                .size(TEXT_SM)
+                .wrapping(text::Wrapping::None),
+        )
+        .padding([SP_1, SP_3])
+        .style(theme::primary_button)
+        .on_press(Message::InstallUpdate)
+        .into(),
         Message::InstallUpdate,
         Activation::EnterOrSpace,
         0.0,
     );
 
     let notes = focus_canvas::action(
-        button(text("Release Notes").size(TEXT_SM))
-            .padding([SP_1, SP_2])
-            .style(theme::secondary_button)
-            .on_press(Message::OpenReleaseNotes)
-            .into(),
+        button(
+            text("Release Notes")
+                .size(TEXT_SM)
+                .wrapping(text::Wrapping::None),
+        )
+        .padding([SP_1, SP_3])
+        .style(theme::secondary_button)
+        .on_press(Message::OpenReleaseNotes)
+        .into(),
         Message::OpenReleaseNotes,
         Activation::EnterOrSpace,
         0.0,
     );
 
     let dismiss = focus_canvas::action(
-        button(text("Dismiss").size(TEXT_SM))
+        button(text("Dismiss").size(TEXT_XS).wrapping(text::Wrapping::None))
             .padding([SP_1, SP_2])
-            .style(theme::dropdown_row_button)
+            .style(theme::ghost_button)
             .on_press(Message::DismissUpdateBanner)
             .into(),
         Message::DismissUpdateBanner,
@@ -889,21 +932,44 @@ fn view_update_banner(manifest: &UpdateManifest) -> Element<'_, Message> {
         0.0,
     );
 
-    let actions = row![install, notes, dismiss]
-        .spacing(SP_2)
-        .align_y(Alignment::Center)
-        .wrap();
-
-    let banner = row![label, Space::new().width(Length::Fill), actions]
+    let content: Element<'_, Message> = match UpdateBannerLayout::for_width(window_width) {
+        UpdateBannerLayout::Inline => row![
+            heading,
+            Space::new().width(Length::Fill),
+            install,
+            notes,
+            dismiss,
+        ]
         .spacing(SP_2)
         .align_y(Alignment::Center)
         .width(Length::Fill)
-        .wrap();
+        .into(),
+        UpdateBannerLayout::Stacked => {
+            let top_row = row![heading, Space::new().width(Length::Fill), dismiss]
+                .spacing(SP_2)
+                .align_y(Alignment::Center)
+                .width(Length::Fill);
+            let actions_row = container(
+                row![install, notes]
+                    .spacing(SP_2)
+                    .align_y(Alignment::Center),
+            )
+            .padding(iced::Padding::new(0.0).left(SP_4));
+            column![top_row, actions_row]
+                .spacing(SP_2)
+                .width(Length::Fill)
+                .into()
+        }
+    };
 
-    container(banner)
+    let card = container(content)
         .width(Length::Fill)
-        .padding([SP_2, SP_4])
-        .style(theme::update_banner_container)
+        .padding([SP_2, SP_3])
+        .style(theme::update_banner_container);
+
+    container(card)
+        .width(Length::Fill)
+        .padding(iced::Padding::new(0.0).top(SP_2).left(SP_4).right(SP_4))
         .into()
 }
 
@@ -1099,5 +1165,21 @@ mod tests {
                 "closed window on {tab:?} must disable meter demand"
             );
         }
+    }
+
+    #[test]
+    fn update_banner_stacks_below_inline_width() {
+        assert_eq!(
+            super::UpdateBannerLayout::for_width(380.0),
+            super::UpdateBannerLayout::Stacked
+        );
+        assert_eq!(
+            super::UpdateBannerLayout::for_width(520.0),
+            super::UpdateBannerLayout::Stacked
+        );
+        assert_eq!(
+            super::UpdateBannerLayout::for_width(580.0),
+            super::UpdateBannerLayout::Inline
+        );
     }
 }
