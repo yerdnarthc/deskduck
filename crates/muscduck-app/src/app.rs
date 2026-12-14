@@ -3,6 +3,7 @@
 //! titlebar tinting, and the Gruvbox Dark tabbed UI.
 
 use std::collections::{HashSet, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use iced::futures::Stream;
@@ -17,7 +18,9 @@ use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, widget, 
 use muscduck_audio::{
     AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState, TargetSessionVolume, TargetVolume,
 };
-use muscduck_core::{AppSettings, DuckState, ProcessName, TriggerMode, UpdateManifest};
+use muscduck_core::{
+    AppSettings, DuckState, InstallMode, ProcessName, TriggerMode, UpdateManifest,
+};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::{ProcessStatus::K32EmptyWorkingSet, Threading::GetCurrentProcess};
 
@@ -45,7 +48,7 @@ use crate::theme::{
 };
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
 use crate::updater::{
-    AutoCheckState, CheckSource, UpdateChecker, UpdateEvent, open_url_in_browser,
+    AutoCheckState, CheckSource, DownloadStart, UpdateChecker, UpdateEvent, open_url_in_browser,
 };
 
 const DEFAULT_WINDOW_WIDTH: f32 = 520.0;
@@ -141,6 +144,22 @@ enum ReleasePageAction {
     Notes,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum UpdateDownloadState {
+    Idle,
+    Downloading {
+        downloaded: u64,
+        total: Option<u64>,
+    },
+    Verifying,
+    Ready {
+        path: PathBuf,
+        version: String,
+        mode: InstallMode,
+    },
+    Failed(String),
+}
+
 /// Headless-first `iced::daemon` application state.
 pub(crate) struct MuscDuckApp {
     settings: AppSettings,
@@ -170,6 +189,7 @@ pub(crate) struct MuscDuckApp {
     available_update: Option<UpdateManifest>,
     update_banner: BannerVisibility,
     update_status: UpdateCheckStatus,
+    download_state: UpdateDownloadState,
     icon_rgba: Arc<(Vec<u8>, u32, u32)>,
     logo_handle: image::Handle,
     theme: Theme,
@@ -241,6 +261,7 @@ impl MuscDuckApp {
             available_update: None,
             update_banner: BannerVisibility::Visible,
             update_status: UpdateCheckStatus::Idle,
+            download_state: UpdateDownloadState::Idle,
             icon_rgba,
             logo_handle,
             theme: theme::gruvbox_theme(),
@@ -351,7 +372,7 @@ impl MuscDuckApp {
                 self.set_check_for_updates(AutoCheckState::from(enabled))
             }
             Message::CheckForUpdatesNow => self.trigger_manual_update_check(),
-            Message::InstallUpdate => self.open_update_release_page(ReleasePageAction::Install),
+            Message::InstallUpdate => self.start_update_download(),
             Message::OpenReleaseNotes => self.open_update_release_page(ReleasePageAction::Notes),
             Message::DismissUpdateBanner => self.dismiss_update_banner(),
             Message::CloseOverlays => self.close_overlays(),
@@ -435,7 +456,11 @@ impl MuscDuckApp {
             .as_ref()
             .filter(|_| self.update_banner == BannerVisibility::Visible)
         {
-            root = root.push(view_update_banner(manifest, self.window_width));
+            root = root.push(view_update_banner(
+                manifest,
+                &self.download_state,
+                self.window_width,
+            ));
         }
         root = root.push(body);
 
@@ -609,6 +634,29 @@ impl MuscDuckApp {
         Task::none()
     }
 
+    fn start_update_download(&mut self) -> Task<Message> {
+        if matches!(
+            self.download_state,
+            UpdateDownloadState::Downloading { .. } | UpdateDownloadState::Verifying
+        ) {
+            return Task::none();
+        }
+        let Some(manifest) = self.available_update.clone() else {
+            return Task::none();
+        };
+        let version = manifest.version.clone();
+        if self.updater.start_download(manifest) == DownloadStart::Started {
+            self.download_state = UpdateDownloadState::Downloading {
+                downloaded: 0,
+                total: None,
+            };
+            self.update_banner = BannerVisibility::Visible;
+            self.push_log(&format!("updater: downloading update v{version}"));
+            return self.snap_log_if_needed();
+        }
+        Task::none()
+    }
+
     fn open_update_release_page(&mut self, action: ReleasePageAction) -> Task<Message> {
         let log_msg =
             self.available_update.as_ref().and_then(|manifest| {
@@ -637,6 +685,9 @@ impl MuscDuckApp {
                 if source == CheckSource::Manual || is_new_version {
                     self.update_banner = BannerVisibility::Visible;
                 }
+                if is_new_version {
+                    self.download_state = UpdateDownloadState::Idle;
+                }
                 if let Some(tray) = self.tray.as_mut() {
                     tray.set_available_update(Some(&manifest.version));
                 }
@@ -645,6 +696,7 @@ impl MuscDuckApp {
             }
             UpdateEvent::UpToDate { source } => {
                 self.available_update = None;
+                self.download_state = UpdateDownloadState::Idle;
                 if let Some(tray) = self.tray.as_mut() {
                     tray.set_available_update(None);
                 }
@@ -667,6 +719,36 @@ impl MuscDuckApp {
                 if source == CheckSource::Manual {
                     self.update_status = UpdateCheckStatus::Error(user_message);
                 }
+            }
+            UpdateEvent::DownloadProgress { downloaded, total } => {
+                self.download_state = UpdateDownloadState::Downloading { downloaded, total };
+            }
+            UpdateEvent::DownloadVerifying => {
+                self.download_state = UpdateDownloadState::Verifying;
+                self.push_log("updater: verifying downloaded update");
+            }
+            UpdateEvent::DownloadReady {
+                path,
+                version,
+                mode,
+            } => {
+                self.push_log(&format!(
+                    "updater: verified update v{version} ({mode:?}) at {}",
+                    path.display()
+                ));
+                self.download_state = UpdateDownloadState::Ready {
+                    path,
+                    version,
+                    mode,
+                };
+            }
+            UpdateEvent::DownloadFailed {
+                user_message,
+                detail,
+            } => {
+                self.push_log(&format!("updater: download failed: {detail}"));
+                self.download_state = UpdateDownloadState::Failed(user_message);
+                self.update_banner = BannerVisibility::Visible;
             }
         }
         self.snap_log_if_needed()
@@ -876,31 +958,116 @@ impl UpdateBannerLayout {
     }
 }
 
-fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'_, Message> {
-    let title = text("Update available")
-        .font(FONT_UI_BOLD)
-        .size(TEXT_SM)
-        .wrapping(text::Wrapping::None);
-    let version = text(format!("v{}", manifest.version))
-        .font(FONT_MONO_BOLD)
-        .size(TEXT_SM)
-        .style(theme::accent_text)
-        .wrapping(text::Wrapping::None);
-    let heading = row![title, version]
-        .spacing(SP_2)
-        .align_y(Alignment::Center);
+fn format_download_progress(downloaded: u64, total: Option<u64>) -> String {
+    if let Some(total) = total.filter(|&t| t > 0) {
+        let pct = downloaded.saturating_mul(100) / total;
+        format!("{}%", pct.min(100))
+    } else {
+        let tenths_mb = downloaded.saturating_mul(10) / (1024 * 1024);
+        format!("{}.{} MB", tenths_mb / 10, tenths_mb % 10)
+    }
+}
 
-    let install = focus_canvas::action(
-        button(
-            text("Install Update")
+fn view_update_banner_heading<'a>(
+    manifest: &'a UpdateManifest,
+    download_state: &'a UpdateDownloadState,
+) -> Element<'a, Message> {
+    match download_state {
+        UpdateDownloadState::Downloading { downloaded, total } => {
+            let title = text("Downloading")
                 .font(FONT_UI_BOLD)
                 .size(TEXT_SM)
-                .wrapping(text::Wrapping::None),
-        )
-        .padding([SP_1, SP_3])
-        .style(theme::primary_button)
-        .on_press(Message::InstallUpdate)
-        .into(),
+                .wrapping(text::Wrapping::None);
+            let version = text(format!("v{}", manifest.version))
+                .font(FONT_MONO_BOLD)
+                .size(TEXT_SM)
+                .style(theme::accent_text)
+                .wrapping(text::Wrapping::None);
+            let progress = text(format_download_progress(*downloaded, *total))
+                .font(FONT_MONO_BOLD)
+                .size(TEXT_SM)
+                .style(theme::muted_text)
+                .wrapping(text::Wrapping::None);
+            row![title, version, progress]
+                .spacing(SP_2)
+                .align_y(Alignment::Center)
+                .into()
+        }
+        UpdateDownloadState::Verifying => {
+            let title = text("Verifying")
+                .font(FONT_UI_BOLD)
+                .size(TEXT_SM)
+                .wrapping(text::Wrapping::None);
+            let version = text(format!("v{}...", manifest.version))
+                .font(FONT_MONO_BOLD)
+                .size(TEXT_SM)
+                .style(theme::accent_text)
+                .wrapping(text::Wrapping::None);
+            row![title, version]
+                .spacing(SP_2)
+                .align_y(Alignment::Center)
+                .into()
+        }
+        UpdateDownloadState::Ready { version, .. } => {
+            let title = text("Update verified")
+                .font(FONT_UI_BOLD)
+                .size(TEXT_SM)
+                .style(theme::success_text)
+                .wrapping(text::Wrapping::None);
+            let ver = text(format!("v{version}"))
+                .font(FONT_MONO_BOLD)
+                .size(TEXT_SM)
+                .style(theme::success_text)
+                .wrapping(text::Wrapping::None);
+            row![title, ver]
+                .spacing(SP_2)
+                .align_y(Alignment::Center)
+                .into()
+        }
+        UpdateDownloadState::Idle | UpdateDownloadState::Failed(_) => {
+            let title = text("Update available")
+                .font(FONT_UI_BOLD)
+                .size(TEXT_SM)
+                .wrapping(text::Wrapping::None);
+            let version = text(format!("v{}", manifest.version))
+                .font(FONT_MONO_BOLD)
+                .size(TEXT_SM)
+                .style(theme::accent_text)
+                .wrapping(text::Wrapping::None);
+            row![title, version]
+                .spacing(SP_2)
+                .align_y(Alignment::Center)
+                .into()
+        }
+    }
+}
+
+fn view_update_banner<'a>(
+    manifest: &'a UpdateManifest,
+    download_state: &'a UpdateDownloadState,
+    window_width: f32,
+) -> Element<'a, Message> {
+    let heading = view_update_banner_heading(manifest, download_state);
+
+    let (install_label, install_enabled) = match download_state {
+        UpdateDownloadState::Downloading { .. } => ("Downloading...", false),
+        UpdateDownloadState::Verifying => ("Verifying...", false),
+        UpdateDownloadState::Ready { .. } => ("Verified", false),
+        UpdateDownloadState::Idle | UpdateDownloadState::Failed(_) => ("Install Update", true),
+    };
+    let mut install_btn = button(
+        text(install_label)
+            .font(FONT_UI_BOLD)
+            .size(TEXT_SM)
+            .wrapping(text::Wrapping::None),
+    )
+    .padding([SP_1, SP_3])
+    .style(theme::primary_button);
+    if install_enabled {
+        install_btn = install_btn.on_press(Message::InstallUpdate);
+    }
+    let install = focus_canvas::action(
+        install_btn.into(),
         Message::InstallUpdate,
         Activation::EnterOrSpace,
         0.0,
@@ -932,7 +1099,7 @@ fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'
         0.0,
     );
 
-    let content: Element<'_, Message> = match UpdateBannerLayout::for_width(window_width) {
+    let main_row: Element<'a, Message> = match UpdateBannerLayout::for_width(window_width) {
         UpdateBannerLayout::Inline => row![
             heading,
             Space::new().width(Length::Fill),
@@ -957,6 +1124,18 @@ fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'
                 .width(Length::Fill)
                 .into()
         }
+    };
+
+    let content: Element<'a, Message> = if let UpdateDownloadState::Failed(err) = download_state {
+        column![
+            main_row,
+            text(err.as_str()).size(TEXT_XS).style(theme::danger_text),
+        ]
+        .spacing(SP_1)
+        .width(Length::Fill)
+        .into()
+    } else {
+        main_row
     };
 
     container(content)
@@ -1174,5 +1353,13 @@ mod tests {
             super::UpdateBannerLayout::for_width(580.0),
             super::UpdateBannerLayout::Inline
         );
+    }
+
+    #[test]
+    fn format_download_progress_renders_percent_or_megabytes() {
+        assert_eq!(super::format_download_progress(50, Some(100)), "50%");
+        assert_eq!(super::format_download_progress(150, Some(100)), "100%");
+        assert_eq!(super::format_download_progress(1_572_864, None), "1.5 MB");
+        assert_eq!(super::format_download_progress(0, Some(0)), "0.0 MB");
     }
 }

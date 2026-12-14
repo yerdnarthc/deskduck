@@ -1,10 +1,19 @@
 //! Release update manifest schema, `SemVer` channel comparison, and GitHub Releases parsing.
 
+use std::fmt::Write as _;
+use std::fs::File;
+use std::io::{self, Read};
+use std::path::Path;
+
 use semver::Version;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 const MANIFEST_ASSET_NAME: &str = "update-manifest.json";
+
+/// Inno Setup uninstall registry subkey for `MuscDuck` (`HKCU` or `HKLM`).
+pub const INNO_APP_UNINSTALL_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{9C3F1E8A-4D7B-4A2E-B61C-7F8E2D5A9C41}_is1";
 
 /// Errors returned when parsing release metadata or comparing versions.
 #[derive(Debug, Error)]
@@ -20,6 +29,27 @@ pub enum UpdateError {
     /// Manifest or GitHub Releases JSON could not be deserialized.
     #[error("invalid update JSON: {0}")]
     InvalidJson(#[from] serde_json::Error),
+
+    /// Expected SHA-256 digest in the manifest was not 64 hexadecimal characters.
+    #[error("invalid expected SHA-256 digest '{0}'")]
+    InvalidChecksumFormat(String),
+
+    /// Downloaded file digest did not match the manifest's expected SHA-256.
+    #[error("SHA-256 checksum mismatch (expected {expected}, got {actual})")]
+    ChecksumMismatch { expected: String, actual: String },
+
+    /// Filesystem I/O error while reading a downloaded update file.
+    #[error("update file I/O error: {0}")]
+    Io(#[from] io::Error),
+}
+
+/// How `MuscDuck` is installed on the current machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallMode {
+    /// Installed via the Inno Setup wizard (matching `InstallLocation`).
+    Installed,
+    /// Running as a standalone portable executable.
+    Portable,
 }
 
 /// Release channel derived from the running application version.
@@ -59,6 +89,106 @@ impl UpdateManifest {
     pub fn from_json(json: &str) -> Result<Self, UpdateError> {
         Ok(serde_json::from_str(json)?)
     }
+
+    /// Selects the [`UpdateAsset`] matching the user's [`InstallMode`].
+    #[must_use]
+    pub const fn asset_for_mode(&self, mode: InstallMode) -> &UpdateAsset {
+        match mode {
+            InstallMode::Installed => &self.installer,
+            InstallMode::Portable => &self.portable,
+        }
+    }
+}
+
+/// Distinguishes an Inno Setup installation from a portable copy by comparing
+/// the running executable's directory against `InstallLocation` registry values.
+#[must_use]
+pub fn detect_install_mode_from_locations<'a>(
+    exe_dir: &Path,
+    install_locations: impl IntoIterator<Item = &'a str>,
+) -> InstallMode {
+    let Some(exe_str) = exe_dir.to_str() else {
+        return InstallMode::Portable;
+    };
+    let normalized_exe = normalize_windows_dir(exe_str);
+    if normalized_exe.is_empty() {
+        return InstallMode::Portable;
+    }
+
+    for location in install_locations {
+        let normalized_loc = normalize_windows_dir(location);
+        if !normalized_loc.is_empty() && normalized_loc.eq_ignore_ascii_case(&normalized_exe) {
+            return InstallMode::Installed;
+        }
+    }
+
+    InstallMode::Portable
+}
+
+fn normalize_windows_dir(raw: &str) -> String {
+    let mut normalized = raw.trim().replace('/', "\\");
+    while normalized.len() > 3 && normalized.ends_with('\\') {
+        normalized.pop();
+    }
+    normalized
+}
+
+/// Computes the lowercase 64-character SHA-256 hex digest of `reader`.
+///
+/// # Errors
+///
+/// Returns any I/O error encountered while reading `reader`.
+pub fn sha256_hex_reader<R: Read>(reader: &mut R) -> io::Result<String> {
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    Ok(hex)
+}
+
+/// Compares `actual_hex` case-insensitively against a 64-hex-char `expected_hex`.
+///
+/// # Errors
+///
+/// Returns [`UpdateError::InvalidChecksumFormat`] if `expected_hex` is not 64 ASCII hex chars,
+/// or [`UpdateError::ChecksumMismatch`] if the digests differ.
+pub fn verify_sha256_hex(actual_hex: &str, expected_hex: &str) -> Result<(), UpdateError> {
+    let expected = expected_hex.trim();
+    if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(UpdateError::InvalidChecksumFormat(expected.to_owned()));
+    }
+    let actual = actual_hex.trim();
+    if actual.eq_ignore_ascii_case(expected) {
+        Ok(())
+    } else {
+        Err(UpdateError::ChecksumMismatch {
+            expected: expected.to_ascii_lowercase(),
+            actual: actual.to_ascii_lowercase(),
+        })
+    }
+}
+
+/// Computes the SHA-256 digest of the file at `path` and verifies it against `expected_hex`.
+///
+/// # Errors
+///
+/// Returns [`UpdateError::Io`] if opening/reading `path` fails,
+/// [`UpdateError::InvalidChecksumFormat`] if `expected_hex` is malformed, or
+/// [`UpdateError::ChecksumMismatch`] if the file digest does not match.
+pub fn verify_file_sha256(path: &Path, expected_hex: &str) -> Result<(), UpdateError> {
+    let mut file = File::open(path)?;
+    let actual = sha256_hex_reader(&mut file)?;
+    verify_sha256_hex(&actual, expected_hex)
 }
 
 /// Determines whether `version` belongs to the stable or prerelease update channel.

@@ -1,21 +1,39 @@
 //! Background and on-demand GitHub Releases update discovery over `WinHTTP`.
 
 use std::ffi::c_void;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::ptr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{RecvTimeoutError, Sender};
 use iced::futures::channel::mpsc::UnboundedSender;
 use muscduck_core::{
-    UpdateChannel, UpdateManifest, channel_for_version, is_newer_release, select_manifest_asset_url,
+    INNO_APP_UNINSTALL_SUBKEY, InstallMode, UpdateChannel, UpdateManifest, channel_for_version,
+    detect_install_mode_from_locations, is_newer_release, select_manifest_asset_url,
+    verify_file_sha256,
 };
+use windows::Win32::Foundation::{HANDLE, HWND};
 use windows::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ADDREQ_FLAG_ADD, WINHTTP_ADDREQ_FLAG_REPLACE,
-    WINHTTP_FLAG_SECURE, WINHTTP_QUERY_ETAG, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
-    WinHttpAddRequestHeaders, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
-    WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
-    WinHttpSendRequest, WinHttpSetTimeouts,
+    WINHTTP_FLAG_SECURE, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_ETAG,
+    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE, WinHttpAddRequestHeaders,
+    WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
+    WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
+    WinHttpSetTimeouts,
+};
+use windows::Win32::Security::WinTrust::{
+    WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0, WINTRUST_FILE_INFO,
+    WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE,
+    WinVerifyTrust,
+};
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE,
+    RegCloseKey, RegOpenKeyExW, RegQueryValueExW,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -32,6 +50,8 @@ const RELEASES_API_URL: &str =
 const INITIAL_CHECK_DELAY: Duration = Duration::from_secs(15);
 const BACKGROUND_CHECK_INTERVAL: Duration = Duration::from_hours(24);
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
+const MAX_DOWNLOAD_BYTES: u64 = 128 * 1024 * 1024;
+const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Whether automatic background update checks are enabled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +92,27 @@ pub(crate) enum UpdateEvent {
         detail: String,
         source: CheckSource,
     },
+    DownloadProgress {
+        downloaded: u64,
+        total: Option<u64>,
+    },
+    DownloadVerifying,
+    DownloadReady {
+        path: PathBuf,
+        version: String,
+        mode: InstallMode,
+    },
+    DownloadFailed {
+        user_message: String,
+        detail: String,
+    },
+}
+
+/// Result of attempting to start an update download.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DownloadStart {
+    Started,
+    AlreadyInProgress,
 }
 
 enum UpdateCommand {
@@ -84,6 +125,8 @@ enum UpdateCommand {
 #[derive(Debug)]
 pub(crate) struct UpdateChecker {
     tx: Sender<UpdateCommand>,
+    daemon_tx: UnboundedSender<DaemonEvent>,
+    downloading: Arc<AtomicBool>,
 }
 
 impl UpdateChecker {
@@ -92,10 +135,15 @@ impl UpdateChecker {
         daemon_tx: UnboundedSender<DaemonEvent>,
     ) -> Self {
         let (tx, rx) = crossbeam_channel::unbounded();
+        let worker_tx = daemon_tx.clone();
         let _ = thread::Builder::new()
             .name("muscduck-updater".to_owned())
-            .spawn(move || run_worker(initial_state, &rx, &daemon_tx));
-        Self { tx }
+            .spawn(move || run_worker(initial_state, &rx, &worker_tx));
+        Self {
+            tx,
+            daemon_tx,
+            downloading: Arc::new(AtomicBool::new(false)),
+        }
     }
 
     pub(crate) fn set_auto_check(&self, state: AutoCheckState) {
@@ -104,6 +152,40 @@ impl UpdateChecker {
 
     pub(crate) fn check_now(&self) {
         let _ = self.tx.send(UpdateCommand::CheckNow);
+    }
+
+    pub(crate) fn start_download(&self, manifest: UpdateManifest) -> DownloadStart {
+        if self
+            .downloading
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return DownloadStart::AlreadyInProgress;
+        }
+        let downloading = Arc::clone(&self.downloading);
+        let daemon_tx = self.daemon_tx.clone();
+        let spawn_result = thread::Builder::new()
+            .name("muscduck-download".to_owned())
+            .spawn(move || {
+                struct DownloadGuard(Arc<AtomicBool>);
+                impl Drop for DownloadGuard {
+                    fn drop(&mut self) {
+                        self.0.store(false, Ordering::Release);
+                    }
+                }
+                let _guard = DownloadGuard(downloading);
+                run_download_and_verify(&manifest, &daemon_tx);
+            });
+        if spawn_result.is_err() {
+            self.downloading.store(false, Ordering::Release);
+            let _ =
+                self.daemon_tx
+                    .unbounded_send(DaemonEvent::Update(UpdateEvent::DownloadFailed {
+                        user_message: "Could not start update download.".to_owned(),
+                        detail: "failed to spawn muscduck-download thread".to_owned(),
+                    }));
+        }
+        DownloadStart::Started
     }
 
     pub(crate) fn shutdown(&self) {
@@ -592,6 +674,396 @@ fn read_response_body(request: &WinHttpHandle) -> Result<Vec<u8>, String> {
     Ok(body)
 }
 
+fn run_download_and_verify(manifest: &UpdateManifest, daemon_tx: &UnboundedSender<DaemonEvent>) {
+    let mode = detect_current_install_mode();
+    let asset = manifest.asset_for_mode(mode);
+    let dest = match update_temp_path(&std::env::temp_dir(), &manifest.version) {
+        Ok(path) => path,
+        Err(detail) => {
+            let _ = daemon_tx.unbounded_send(DaemonEvent::Update(UpdateEvent::DownloadFailed {
+                user_message: "Update version is invalid.".to_owned(),
+                detail,
+            }));
+            return;
+        }
+    };
+
+    let user_agent = format!("MuscDuck/{CURRENT_VERSION}");
+    if let Err(detail) =
+        http_download_to_file(&asset.url, &user_agent, &dest, |downloaded, total| {
+            let _ = daemon_tx.unbounded_send(DaemonEvent::Update(UpdateEvent::DownloadProgress {
+                downloaded,
+                total,
+            }));
+        })
+    {
+        let _ = fs::remove_file(&dest);
+        let user_message = user_facing_download_error(&detail).to_owned();
+        let _ = daemon_tx.unbounded_send(DaemonEvent::Update(UpdateEvent::DownloadFailed {
+            user_message,
+            detail,
+        }));
+        return;
+    }
+
+    let _ = daemon_tx.unbounded_send(DaemonEvent::Update(UpdateEvent::DownloadVerifying));
+
+    if let Err(err) = verify_file_sha256(&dest, &asset.sha256) {
+        let _ = fs::remove_file(&dest);
+        let _ = daemon_tx.unbounded_send(DaemonEvent::Update(UpdateEvent::DownloadFailed {
+            user_message: "Downloaded update failed integrity check.".to_owned(),
+            detail: err.to_string(),
+        }));
+        return;
+    }
+
+    if current_exe_signature_state() == SignatureCheck::Signed
+        && let Err(code) = verify_authenticode(&dest)
+    {
+        let _ = fs::remove_file(&dest);
+        let _ = daemon_tx.unbounded_send(DaemonEvent::Update(UpdateEvent::DownloadFailed {
+            user_message: "Downloaded update failed signature verification.".to_owned(),
+            detail: format!("WinVerifyTrust failed (0x{code:08X})"),
+        }));
+        return;
+    }
+
+    let _ = daemon_tx.unbounded_send(DaemonEvent::Update(UpdateEvent::DownloadReady {
+        path: dest,
+        version: manifest.version.clone(),
+        mode,
+    }));
+}
+
+pub(crate) fn update_temp_path(temp_dir: &Path, version: &str) -> Result<PathBuf, String> {
+    let trimmed = version.trim();
+    if trimmed.is_empty()
+        || !trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+'))
+        || trimmed.contains("..")
+    {
+        return Err(format!("unsafe update version '{version}'"));
+    }
+    Ok(temp_dir.join(format!("MuscDuck-update-{trimmed}.exe")))
+}
+
+struct RegKeyHandle(HKEY);
+
+impl Drop for RegKeyHandle {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            // SAFETY: `self.0` is an open registry key handle owned exclusively by this guard.
+            let _ = unsafe { RegCloseKey(self.0) };
+        }
+    }
+}
+
+fn read_registry_string(root: HKEY, subkey: &str, value_name: &str) -> Option<String> {
+    let subkey_wide = to_wide_nul(subkey);
+    let value_wide = to_wide_nul(value_name);
+    let mut raw_key = HKEY::default();
+    // SAFETY: `subkey_wide` is NUL-terminated UTF-16 and `raw_key` is a valid out-pointer.
+    let opened = unsafe {
+        RegOpenKeyExW(
+            root,
+            PCWSTR(subkey_wide.as_ptr()),
+            Some(0),
+            KEY_READ,
+            &raw mut raw_key,
+        )
+    };
+    if opened.is_err() {
+        return None;
+    }
+    let key = RegKeyHandle(raw_key);
+
+    let mut reg_type = REG_VALUE_TYPE::default();
+    let mut byte_len: u32 = 0;
+    // SAFETY: passing `None` queries the required buffer size for the registry value.
+    let queried = unsafe {
+        RegQueryValueExW(
+            key.0,
+            PCWSTR(value_wide.as_ptr()),
+            None,
+            Some(&raw mut reg_type),
+            None,
+            Some(&raw mut byte_len),
+        )
+    };
+    if queried.is_err() || byte_len == 0 || (reg_type != REG_SZ && reg_type != REG_EXPAND_SZ) {
+        return None;
+    }
+
+    let len_usize = usize::try_from(byte_len).ok()?;
+    let mut buf = vec![0u16; len_usize.div_ceil(2)];
+    // SAFETY: `buf` has at least `byte_len` writable bytes.
+    let read = unsafe {
+        RegQueryValueExW(
+            key.0,
+            PCWSTR(value_wide.as_ptr()),
+            None,
+            Some(&raw mut reg_type),
+            Some(buf.as_mut_ptr().cast::<u8>()),
+            Some(&raw mut byte_len),
+        )
+    };
+    if read.is_err() {
+        return None;
+    }
+    let units = usize::try_from(byte_len).ok()? / 2;
+    let slice = buf.get(..units).unwrap_or(&buf);
+    let trimmed = slice.strip_suffix(&[0]).unwrap_or(slice);
+    let value = String::from_utf16_lossy(trimmed).trim().to_owned();
+    if value.is_empty() { None } else { Some(value) }
+}
+
+pub(crate) fn detect_current_install_mode() -> InstallMode {
+    let Ok(exe_path) = std::env::current_exe() else {
+        return InstallMode::Portable;
+    };
+    let Some(exe_dir) = exe_path.parent() else {
+        return InstallMode::Portable;
+    };
+    let mut locations = Vec::new();
+    for root in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        if let Some(loc) = read_registry_string(root, INNO_APP_UNINSTALL_SUBKEY, "InstallLocation")
+        {
+            locations.push(loc);
+        }
+    }
+    detect_install_mode_from_locations(exe_dir, locations.iter().map(String::as_str))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SignatureCheck {
+    Signed,
+    Unsigned,
+}
+
+fn current_exe_signature_state() -> SignatureCheck {
+    let Ok(exe_path) = std::env::current_exe() else {
+        return SignatureCheck::Unsigned;
+    };
+    if verify_authenticode(&exe_path).is_ok() {
+        SignatureCheck::Signed
+    } else {
+        SignatureCheck::Unsigned
+    }
+}
+
+fn verify_authenticode(path: &Path) -> Result<(), i32> {
+    let path_str = path.to_str().ok_or(-1_i32)?;
+    let path_wide = to_wide_nul(path_str);
+
+    let mut file_info = WINTRUST_FILE_INFO {
+        cbStruct: u32::try_from(std::mem::size_of::<WINTRUST_FILE_INFO>())
+            .ok()
+            .ok_or(-1_i32)?,
+        pcwszFilePath: PCWSTR(path_wide.as_ptr()),
+        hFile: HANDLE::default(),
+        pgKnownSubject: ptr::null_mut(),
+    };
+    let mut action_guid = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    let mut trust_data = WINTRUST_DATA {
+        cbStruct: u32::try_from(std::mem::size_of::<WINTRUST_DATA>())
+            .ok()
+            .ok_or(-1_i32)?,
+        dwUIChoice: WTD_UI_NONE,
+        fdwRevocationChecks: WTD_REVOKE_NONE,
+        dwUnionChoice: WTD_CHOICE_FILE,
+        Anonymous: WINTRUST_DATA_0 {
+            pFile: &raw mut file_info,
+        },
+        dwStateAction: WTD_STATEACTION_VERIFY,
+        ..WINTRUST_DATA::default()
+    };
+
+    // SAFETY: `trust_data` and `file_info` remain live and valid for the duration of `WinVerifyTrust`.
+    let status = unsafe {
+        WinVerifyTrust(
+            HWND(ptr::null_mut()),
+            &raw mut action_guid,
+            ptr::from_mut(&mut trust_data).cast::<c_void>(),
+        )
+    };
+
+    trust_data.dwStateAction = WTD_STATEACTION_CLOSE;
+    // SAFETY: closes the state data allocated by the `WTD_STATEACTION_VERIFY` call above.
+    let _ = unsafe {
+        WinVerifyTrust(
+            HWND(ptr::null_mut()),
+            &raw mut action_guid,
+            ptr::from_mut(&mut trust_data).cast::<c_void>(),
+        )
+    };
+
+    if status == 0 { Ok(()) } else { Err(status) }
+}
+
+fn query_content_length(request: &WinHttpHandle) -> Option<u64> {
+    let mut size: u32 = 0;
+    // SAFETY: passing `None` queries the required byte length for Content-Length.
+    let _ = unsafe {
+        WinHttpQueryHeaders(
+            request.as_raw(),
+            WINHTTP_QUERY_CONTENT_LENGTH,
+            PCWSTR::null(),
+            None,
+            &raw mut size,
+            ptr::null_mut(),
+        )
+    };
+    if size == 0 {
+        return None;
+    }
+    let byte_len = usize::try_from(size).ok()?;
+    let mut buf = vec![0u16; byte_len.div_ceil(2)];
+    // SAFETY: `buf` has at least `size` writable bytes.
+    let ok = unsafe {
+        WinHttpQueryHeaders(
+            request.as_raw(),
+            WINHTTP_QUERY_CONTENT_LENGTH,
+            PCWSTR::null(),
+            Some(buf.as_mut_ptr().cast::<c_void>()),
+            &raw mut size,
+            ptr::null_mut(),
+        )
+    };
+    if ok.is_err() {
+        return None;
+    }
+    let units = usize::try_from(size).ok()? / 2;
+    let slice = buf.get(..units).unwrap_or(&buf);
+    let trimmed = slice.strip_suffix(&[0]).unwrap_or(slice);
+    String::from_utf16_lossy(trimmed).trim().parse::<u64>().ok()
+}
+
+fn http_download_to_file(
+    url: &str,
+    user_agent: &str,
+    dest: &Path,
+    mut on_progress: impl FnMut(u64, Option<u64>),
+) -> Result<(), String> {
+    let parsed = parse_https_url(url)?;
+    let ua_wide = to_wide_nul(user_agent);
+    let host_wide = to_wide_nul(&parsed.host);
+    let path_wide = to_wide_nul(&parsed.path_and_query);
+
+    // SAFETY: `ua_wide` is NUL-terminated UTF-16.
+    let session_raw = unsafe {
+        WinHttpOpen(
+            PCWSTR(ua_wide.as_ptr()),
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            0,
+        )
+    };
+    let session = WinHttpHandle::new(session_raw, "WinHttpOpen")?;
+
+    // SAFETY: `session` is a valid open WinHTTP session handle.
+    unsafe { WinHttpSetTimeouts(session.as_raw(), 10_000, 10_000, 15_000, 30_000) }
+        .map_err(|err| format!("WinHttpSetTimeouts: {err}"))?;
+
+    // SAFETY: `session` is valid and `host_wide` is NUL-terminated UTF-16.
+    let connect_raw =
+        unsafe { WinHttpConnect(session.as_raw(), PCWSTR(host_wide.as_ptr()), parsed.port, 0) };
+    let connect = WinHttpHandle::new(connect_raw, "WinHttpConnect")?;
+
+    // SAFETY: `connect` is valid and `path_wide` is NUL-terminated UTF-16.
+    let request_raw = unsafe {
+        WinHttpOpenRequest(
+            connect.as_raw(),
+            w!("GET"),
+            PCWSTR(path_wide.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            ptr::null(),
+            WINHTTP_FLAG_SECURE,
+        )
+    };
+    let request = WinHttpHandle::new(request_raw, "WinHttpOpenRequest")?;
+
+    // SAFETY: `request` is a valid WinHTTP request handle.
+    unsafe { WinHttpSendRequest(request.as_raw(), None, None, 0, 0, 0) }
+        .map_err(|err| format!("WinHttpSendRequest: {err}"))?;
+
+    // SAFETY: `request` was sent successfully and awaits response headers.
+    unsafe { WinHttpReceiveResponse(request.as_raw(), ptr::null_mut()) }
+        .map_err(|err| format!("WinHttpReceiveResponse: {err}"))?;
+
+    let status = query_status_code(&request)?;
+    if status != 200 {
+        return Err(format!("unexpected download HTTP status {status}"));
+    }
+
+    let total = query_content_length(&request);
+    let mut file =
+        File::create(dest).map_err(|err| format!("failed to create update temp file: {err}"))?;
+    let mut downloaded: u64 = 0;
+    let mut last_emit = Instant::now()
+        .checked_sub(PROGRESS_EMIT_INTERVAL)
+        .unwrap_or_else(Instant::now);
+
+    loop {
+        let mut available: u32 = 0;
+        // SAFETY: `request` is a valid WinHTTP request handle with response headers received.
+        unsafe { WinHttpQueryDataAvailable(request.as_raw(), &raw mut available) }
+            .map_err(|err| format!("WinHttpQueryDataAvailable: {err}"))?;
+        if available == 0 {
+            break;
+        }
+        let avail_usize =
+            usize::try_from(available).map_err(|err| format!("download size overflow: {err}"))?;
+        let mut chunk = vec![0u8; avail_usize];
+        let mut bytes_read: u32 = 0;
+        // SAFETY: `chunk` has `available` writable bytes.
+        unsafe {
+            WinHttpReadData(
+                request.as_raw(),
+                chunk.as_mut_ptr().cast::<c_void>(),
+                available,
+                &raw mut bytes_read,
+            )
+        }
+        .map_err(|err| format!("WinHttpReadData: {err}"))?;
+        let read_usize = usize::try_from(bytes_read)
+            .map_err(|err| format!("read count overflow: {err}"))?
+            .min(chunk.len());
+        if read_usize == 0 {
+            break;
+        }
+        downloaded = downloaded.saturating_add(u64::from(bytes_read));
+        if downloaded > MAX_DOWNLOAD_BYTES {
+            return Err("downloaded update exceeded 128 MiB safety limit".to_owned());
+        }
+        file.write_all(&chunk[..read_usize])
+            .map_err(|err| format!("failed writing update temp file: {err}"))?;
+        if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
+            on_progress(downloaded, total);
+            last_emit = Instant::now();
+        }
+    }
+
+    file.flush()
+        .map_err(|err| format!("failed flushing update temp file: {err}"))?;
+    on_progress(downloaded, total);
+    Ok(())
+}
+
+fn user_facing_download_error(detail: &str) -> &'static str {
+    let lower = detail.to_ascii_lowercase();
+    if lower.contains("0x80072ee7") || lower.contains("0x80072efd") || lower.contains("0x80072efe")
+    {
+        "Could not download update. Check your internet connection."
+    } else if lower.contains("0x80072ee2") {
+        "Update download timed out. Try again later."
+    } else {
+        "Update download failed. See Log for details."
+    }
+}
+
 fn user_facing_check_error(detail: &str) -> &'static str {
     let lower = detail.to_ascii_lowercase();
     if lower.contains("0x80072ee7") || lower.contains("0x80072efd") || lower.contains("0x80072efe")
@@ -608,7 +1080,26 @@ fn user_facing_check_error(detail: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{ParsedHttpsUrl, parse_https_url, user_facing_check_error};
+    use std::path::Path;
+
+    use super::{ParsedHttpsUrl, parse_https_url, update_temp_path, user_facing_check_error};
+
+    #[test]
+    fn update_temp_path_validates_version_and_builds_filename() {
+        let temp = Path::new(r"C:\Temp");
+        assert_eq!(
+            update_temp_path(temp, "2.0.0-beta.4").unwrap(),
+            temp.join("MuscDuck-update-2.0.0-beta.4.exe")
+        );
+        assert!(
+            update_temp_path(temp, "../evil").is_err(),
+            "path traversal in version must be rejected"
+        );
+        assert!(
+            update_temp_path(temp, "").is_err(),
+            "empty version must be rejected"
+        );
+    }
 
     #[test]
     fn user_facing_check_error_maps_network_timeout_rate_limit_and_fallback() {

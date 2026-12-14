@@ -1,6 +1,10 @@
+use std::fs;
+use std::path::Path;
+
 use muscduck_core::{
-    UpdateAsset, UpdateChannel, UpdateManifest, channel_for_version, is_newer_release,
-    select_manifest_asset_url,
+    InstallMode, UpdateAsset, UpdateChannel, UpdateError, UpdateManifest, channel_for_version,
+    detect_install_mode_from_locations, is_newer_release, select_manifest_asset_url,
+    verify_file_sha256, verify_sha256_hex,
 };
 
 fn sample_manifest(version: &str, channel: UpdateChannel) -> UpdateManifest {
@@ -232,4 +236,83 @@ fn select_manifest_asset_url_skips_drafts_and_missing_assets() {
 
     let none = select_manifest_asset_url("[]").expect("empty releases array");
     assert_eq!(none, None);
+}
+
+#[test]
+fn install_mode_matches_inno_install_location_case_insensitively() {
+    let exe_dir = Path::new(r"C:\Users\Alice\AppData\Local\Programs\MuscDuck");
+
+    assert_eq!(
+        detect_install_mode_from_locations(
+            exe_dir,
+            [r"c:\users\alice\appdata\local\programs\muscduck\"],
+        ),
+        InstallMode::Installed
+    );
+    assert_eq!(
+        detect_install_mode_from_locations(
+            exe_dir,
+            [
+                r"C:\Program Files\Other",
+                "C:/Users/Alice/AppData/Local/Programs/MuscDuck/",
+            ],
+        ),
+        InstallMode::Installed
+    );
+    assert_eq!(
+        detect_install_mode_from_locations(exe_dir, [r"C:\Program Files\MuscDuck\"]),
+        InstallMode::Portable
+    );
+    assert_eq!(
+        detect_install_mode_from_locations(exe_dir, std::iter::empty::<&str>()),
+        InstallMode::Portable
+    );
+}
+
+#[test]
+fn asset_for_mode_selects_installer_or_portable() {
+    let manifest = sample_manifest("2.0.0-beta.4", UpdateChannel::Prerelease);
+    assert_eq!(
+        manifest.asset_for_mode(InstallMode::Installed).name,
+        "MuscDuck-2.0.0-beta.4-Setup.exe"
+    );
+    assert_eq!(
+        manifest.asset_for_mode(InstallMode::Portable).name,
+        "MuscDuck-2.0.0-beta.4-portable.exe"
+    );
+}
+
+#[test]
+fn sha256_verification_handles_case_insensitive_pass_mismatch_and_invalid_format() {
+    // SHA-256("") = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+    let empty_hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    let dir = std::env::temp_dir().join(format!("muscduck-sha256-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("create temp test dir");
+    let path = dir.join("empty.bin");
+    fs::write(&path, b"").expect("write empty file");
+
+    assert!(
+        verify_file_sha256(&path, empty_hash).is_ok(),
+        "lowercase SHA-256 should verify"
+    );
+    assert!(
+        verify_file_sha256(&path, &empty_hash.to_ascii_uppercase()).is_ok(),
+        "uppercase SHA-256 should verify case-insensitively"
+    );
+
+    let wrong = "0".repeat(64);
+    let err = verify_file_sha256(&path, &wrong).expect_err("wrong digest must fail");
+    assert!(
+        matches!(err, UpdateError::ChecksumMismatch { .. }),
+        "expected ChecksumMismatch, got {err:?}"
+    );
+
+    let bad_format = verify_sha256_hex(empty_hash, "not-hex").expect_err("malformed digest");
+    assert!(
+        matches!(bad_format, UpdateError::InvalidChecksumFormat(_)),
+        "expected InvalidChecksumFormat, got {bad_format:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
 }
