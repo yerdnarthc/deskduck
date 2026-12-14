@@ -68,7 +68,8 @@ pub(crate) enum UpdateEvent {
         source: CheckSource,
     },
     Failed {
-        error: String,
+        user_message: String,
+        detail: String,
         source: CheckSource,
     },
 }
@@ -219,9 +220,13 @@ fn execute_check(
                 let _ = daemon_tx.unbounded_send(DaemonEvent::Update(event));
             }
         }
-        Err(error) => {
-            let _ = daemon_tx
-                .unbounded_send(DaemonEvent::Update(UpdateEvent::Failed { error, source }));
+        Err(detail) => {
+            let user_message = user_facing_check_error(&detail).to_owned();
+            let _ = daemon_tx.unbounded_send(DaemonEvent::Update(UpdateEvent::Failed {
+                user_message,
+                detail,
+                source,
+            }));
         }
     }
 }
@@ -587,9 +592,51 @@ fn read_response_body(request: &WinHttpHandle) -> Result<Vec<u8>, String> {
     Ok(body)
 }
 
+fn user_facing_check_error(detail: &str) -> &'static str {
+    let lower = detail.to_ascii_lowercase();
+    if lower.contains("0x80072ee7") || lower.contains("0x80072efd") || lower.contains("0x80072efe")
+    {
+        "Could not reach GitHub. Check your internet connection."
+    } else if lower.contains("0x80072ee2") {
+        "Update check timed out. Try again later."
+    } else if lower.contains("http status 403") || lower.contains("http status 429") {
+        "GitHub rate limit reached. Try again later."
+    } else {
+        "Could not check for updates. See Log for details."
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ParsedHttpsUrl, parse_https_url};
+    use super::{ParsedHttpsUrl, parse_https_url, user_facing_check_error};
+
+    #[test]
+    fn user_facing_check_error_maps_network_timeout_rate_limit_and_fallback() {
+        assert_eq!(
+            user_facing_check_error("WinHttpSendRequest: 0x80072EE7"),
+            "Could not reach GitHub. Check your internet connection."
+        );
+        assert_eq!(
+            user_facing_check_error("WinHttpSendRequest: 0x80072EFD"),
+            "Could not reach GitHub. Check your internet connection."
+        );
+        assert_eq!(
+            user_facing_check_error("WinHttpReceiveResponse: 0x80072EE2"),
+            "Update check timed out. Try again later."
+        );
+        assert_eq!(
+            user_facing_check_error("unexpected GitHub API HTTP status 403"),
+            "GitHub rate limit reached. Try again later."
+        );
+        assert_eq!(
+            user_facing_check_error("unexpected GitHub API HTTP status 429"),
+            "GitHub rate limit reached. Try again later."
+        );
+        assert_eq!(
+            user_facing_check_error("invalid update JSON: EOF"),
+            "Could not check for updates. See Log for details."
+        );
+    }
 
     #[test]
     fn parse_https_url_handles_default_and_explicit_ports() {

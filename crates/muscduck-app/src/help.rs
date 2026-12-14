@@ -364,8 +364,8 @@ fn view_updates_bar<'a>(state: &HelpViewState<'a>) -> Element<'a, Message> {
                 .style(theme::accent_text)
                 .into(),
         ),
-        UpdateCheckStatus::Error(err) => Some(
-            text(format!("Update check failed: {err}"))
+        UpdateCheckStatus::Error(msg) => Some(
+            text(msg.as_str())
                 .size(TEXT_XS)
                 .style(theme::danger_text)
                 .into(),

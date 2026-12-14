@@ -658,10 +658,14 @@ impl MuscDuckApp {
                     }
                 }
             }
-            UpdateEvent::Failed { error, source } => {
-                self.push_log(&format!("updater: check failed: {error}"));
+            UpdateEvent::Failed {
+                user_message,
+                detail,
+                source,
+            } => {
+                self.push_log(&format!("updater: check failed: {detail}"));
                 if source == CheckSource::Manual {
-                    self.update_status = UpdateCheckStatus::Error(error);
+                    self.update_status = UpdateCheckStatus::Error(user_message);
                 }
             }
         }
