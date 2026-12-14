@@ -301,6 +301,14 @@ components:
     textColor: "{colors.TEXT_PRIMARY}"
     typography: "{typography.timing}"
     padding: 8px 4px
+  button-ghost:
+    rounded: "{rounded.control}"
+    padding: 4px 8px
+    typography: "{typography.caption}"
+    textColor: "{colors.TEXT_MUTED}"
+  update-banner:
+    backgroundColor: "{colors.SURFACE}"
+    padding: 8px 16px
 ---
 
 # Design System: MuscDuck

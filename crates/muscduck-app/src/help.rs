@@ -1,11 +1,33 @@
 //! Topic navigation and reference content for the Help tab.
 
-use iced::widget::{Id, button, column, container, row, rule, scrollable, text};
-use iced::{Element, Length, padding};
+use iced::widget::{Id, Space, button, checkbox, column, container, row, rule, scrollable, text};
+use iced::{Alignment, Element, Length, padding};
 
 use crate::app::Message;
 use crate::focus_canvas::{self, Activation};
-use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_SM, TEXT_XL};
+use crate::theme::{
+    self, FONT_MONO, FONT_UI, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_SM, TEXT_XL, TEXT_XS,
+};
+use crate::updater::CURRENT_VERSION;
+
+/// Current update-check status displayed in the Help/Updates panel.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) enum UpdateCheckStatus {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available(String),
+    Error(String),
+}
+
+/// View state for the Help tab, including update preferences and manual check feedback.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct HelpViewState<'a> {
+    pub(crate) active: HelpTopic,
+    pub(crate) check_for_updates: bool,
+    pub(crate) update_status: &'a UpdateCheckStatus,
+}
 
 const PROSE_MAX_WIDTH: f32 = 640.0;
 
@@ -228,15 +250,16 @@ pub(crate) fn help_scroll_id() -> Id {
     Id::new("help-scrollable")
 }
 
-pub(crate) fn view_help(active: HelpTopic) -> Element<'static, Message> {
-    let topics = row(HelpTopic::ALL.map(|topic| topic_button(topic, active)))
+pub(crate) fn view_help<'a>(state: &HelpViewState<'a>) -> Element<'a, Message> {
+    let topics = row(HelpTopic::ALL.map(|topic| topic_button(topic, state.active)))
         .spacing(SP_1)
         .width(Length::Fill)
         .wrap();
     let navigation = container(topics).width(Length::Fill).padding([SP_2, SP_4]);
 
     let doc = column(
-        active
+        state
+            .active
             .sections()
             .iter()
             .map(|&(title, entries)| section(title, entries)),
@@ -253,13 +276,111 @@ pub(crate) fn view_help(active: HelpTopic) -> Element<'static, Message> {
     .height(Length::Fill)
     .style(theme::app_scrollable);
 
+    let updates = view_updates_bar(state);
+
     column![
         navigation,
         rule::horizontal(1).style(theme::rule_style),
-        body
+        body,
+        rule::horizontal(1).style(theme::rule_style),
+        updates,
     ]
     .height(Length::Fill)
     .into()
+}
+
+fn view_updates_bar<'a>(state: &HelpViewState<'a>) -> Element<'a, Message> {
+    let toggle = checkbox(state.check_for_updates)
+        .label("Check for updates")
+        .font(FONT_UI)
+        .text_size(TEXT_SM)
+        .size(16.0)
+        .on_toggle(Message::ToggleCheckForUpdates)
+        .style(theme::app_checkbox);
+    let toggle = focus_canvas::action(
+        toggle.into(),
+        Message::ToggleCheckForUpdates(!state.check_for_updates),
+        Activation::EnterOrSpace,
+        0.0,
+    );
+
+    let checking = matches!(state.update_status, UpdateCheckStatus::Checking);
+    let mut check_btn = button(
+        text(if checking { "Checking..." } else { "Check now" })
+            .font(FONT_UI_BOLD)
+            .size(TEXT_SM),
+    )
+    .padding([SP_1, SP_3])
+    .style(theme::secondary_button);
+    if !checking {
+        check_btn = check_btn.on_press(Message::CheckForUpdatesNow);
+    }
+    let check_btn = focus_canvas::action(
+        check_btn.into(),
+        Message::CheckForUpdatesNow,
+        Activation::EnterOrSpace,
+        0.0,
+    );
+
+    let version_label = text(format!("v{CURRENT_VERSION}"))
+        .font(FONT_MONO)
+        .size(TEXT_XS)
+        .style(theme::muted_text);
+
+    let controls_row = row![
+        toggle,
+        check_btn,
+        Space::new().width(Length::Fill),
+        version_label,
+    ]
+    .spacing(SP_3)
+    .align_y(Alignment::Center)
+    .width(Length::Fill)
+    .wrap();
+
+    let status_line: Option<Element<'a, Message>> = match state.update_status {
+        UpdateCheckStatus::Idle if !state.check_for_updates => Some(
+            text("Automatic update checks disabled")
+                .size(TEXT_XS)
+                .style(theme::muted_text)
+                .into(),
+        ),
+        UpdateCheckStatus::Idle => None,
+        UpdateCheckStatus::Checking => Some(
+            text("Checking for updates...")
+                .size(TEXT_XS)
+                .style(theme::muted_text)
+                .into(),
+        ),
+        UpdateCheckStatus::UpToDate => Some(
+            text(format!("Up to date (v{CURRENT_VERSION})"))
+                .size(TEXT_XS)
+                .style(theme::success_text)
+                .into(),
+        ),
+        UpdateCheckStatus::Available(version) => Some(
+            text(format!("Update available: v{version}"))
+                .size(TEXT_XS)
+                .style(theme::accent_text)
+                .into(),
+        ),
+        UpdateCheckStatus::Error(msg) => Some(
+            text(msg.as_str())
+                .size(TEXT_XS)
+                .style(theme::danger_text)
+                .into(),
+        ),
+    };
+
+    let mut content = column![controls_row].spacing(SP_1).width(Length::Fill);
+    if let Some(status) = status_line {
+        content = content.push(status);
+    }
+
+    container(content)
+        .width(Length::Fill)
+        .padding([SP_2, SP_4])
+        .into()
 }
 
 fn topic_button(topic: HelpTopic, active: HelpTopic) -> Element<'static, Message> {

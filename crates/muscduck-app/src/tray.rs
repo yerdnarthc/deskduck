@@ -18,6 +18,7 @@ use windows::core::GUID;
 pub(crate) const MAX_TOOLTIP_UTF16: usize = 63;
 
 const MENU_OPEN_ID: &str = "open";
+const MENU_UPDATE_ID: &str = "update_available";
 const MENU_ENABLED_ID: &str = "enabled";
 const MENU_TEST_DUCK_ID: &str = "test_duck";
 const MENU_SESSIONS_ID: &str = "sessions";
@@ -60,6 +61,7 @@ pub(crate) enum Tab {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TrayAction {
     Open,
+    UpdateAvailable,
     ToggleEnabled,
     TestDuck,
     ShowTab(Tab),
@@ -70,6 +72,7 @@ pub(crate) enum TrayAction {
 pub(crate) fn parse_menu_action(id: &MenuId) -> Option<TrayAction> {
     match id.0.as_str() {
         MENU_OPEN_ID => Some(TrayAction::Open),
+        MENU_UPDATE_ID => Some(TrayAction::UpdateAvailable),
         MENU_ENABLED_ID => Some(TrayAction::ToggleEnabled),
         MENU_TEST_DUCK_ID => Some(TrayAction::TestDuck),
         MENU_SESSIONS_ID => Some(TrayAction::ShowTab(Tab::Sessions)),
@@ -220,6 +223,7 @@ fn fallback_amber_icon() -> (Vec<u8>, u32, u32) {
 pub(crate) struct TrayController {
     tray: TrayIcon,
     enabled_item: CheckMenuItem,
+    enabled_state: EnabledState,
     guid: u128,
     session_hwnd: HWND,
     balloon_shown: bool,
@@ -241,37 +245,7 @@ impl TrayController {
         icon_rgba: &(Vec<u8>, u32, u32),
         session_hwnd: HWND,
     ) -> Result<Self, tray_icon::Error> {
-        let menu = Menu::new();
-        let open_item = MenuItem::with_id(MENU_OPEN_ID, "Open MuscDuck", true, None);
-        let enabled_item = CheckMenuItem::with_id(
-            MENU_ENABLED_ID,
-            "Auto ducking",
-            true,
-            initial_enabled == EnabledState::Enabled,
-            None,
-        );
-        let test_duck_item = MenuItem::with_id(MENU_TEST_DUCK_ID, "Test Duck", true, None);
-        let sessions_item = MenuItem::with_id(MENU_SESSIONS_ID, "Sessions", true, None);
-        let log_item = MenuItem::with_id(MENU_LOG_ID, "Log", true, None);
-        let help_item = MenuItem::with_id(MENU_HELP_ID, "Help", true, None);
-        let exit_item = MenuItem::with_id(MENU_EXIT_ID, "Exit MuscDuck", true, None);
-
-        let sep1 = PredefinedMenuItem::separator();
-        let sep2 = PredefinedMenuItem::separator();
-        let sep3 = PredefinedMenuItem::separator();
-
-        let _ = menu.append_items(&[
-            &open_item,
-            &sep1,
-            &enabled_item,
-            &test_duck_item,
-            &sep2,
-            &sessions_item,
-            &log_item,
-            &help_item,
-            &sep3,
-            &exit_item,
-        ]);
+        let (menu, enabled_item) = build_tray_menu(initial_enabled, None);
 
         let icon =
             Icon::from_rgba(icon_rgba.0.clone(), icon_rgba.1, icon_rgba.2).unwrap_or_else(|_| {
@@ -293,6 +267,7 @@ impl TrayController {
         Ok(Self {
             tray,
             enabled_item,
+            enabled_state: initial_enabled,
             guid,
             session_hwnd,
             balloon_shown: false,
@@ -304,9 +279,16 @@ impl TrayController {
         let _ = self.tray.set_tooltip(Some(tooltip));
     }
 
-    pub(crate) fn set_enabled(&self, enabled: EnabledState) {
+    pub(crate) fn set_enabled(&mut self, enabled: EnabledState) {
+        self.enabled_state = enabled;
         self.enabled_item
             .set_checked(enabled == EnabledState::Enabled);
+    }
+
+    pub(crate) fn set_available_update(&mut self, version: Option<&str>) {
+        let (menu, enabled_item) = build_tray_menu(self.enabled_state, version);
+        self.tray.set_menu(Some(Box::new(menu)));
+        self.enabled_item = enabled_item;
     }
 
     /// Displays the one-time hide-to-tray notification balloon the first time
@@ -336,6 +318,54 @@ impl TrayController {
         // SAFETY: `nid` is a properly sized `NOTIFYICONDATAW` with null-terminated UTF-16 buffers.
         let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const nid) };
     }
+}
+
+fn build_tray_menu(
+    enabled_state: EnabledState,
+    available_version: Option<&str>,
+) -> (Menu, CheckMenuItem) {
+    let menu = Menu::new();
+    let open_item = MenuItem::with_id(MENU_OPEN_ID, "Open MuscDuck", true, None);
+    let enabled_item = CheckMenuItem::with_id(
+        MENU_ENABLED_ID,
+        "Auto ducking",
+        true,
+        enabled_state == EnabledState::Enabled,
+        None,
+    );
+    let test_duck_item = MenuItem::with_id(MENU_TEST_DUCK_ID, "Test Duck", true, None);
+    let sessions_item = MenuItem::with_id(MENU_SESSIONS_ID, "Sessions", true, None);
+    let log_item = MenuItem::with_id(MENU_LOG_ID, "Log", true, None);
+    let help_item = MenuItem::with_id(MENU_HELP_ID, "Help", true, None);
+    let exit_item = MenuItem::with_id(MENU_EXIT_ID, "Exit MuscDuck", true, None);
+
+    let sep1 = PredefinedMenuItem::separator();
+    let sep2 = PredefinedMenuItem::separator();
+    let sep3 = PredefinedMenuItem::separator();
+
+    let _ = menu.append(&open_item);
+    if let Some(version) = available_version {
+        let update_item = MenuItem::with_id(
+            MENU_UPDATE_ID,
+            format!("Update available (v{version})"),
+            true,
+            None,
+        );
+        let _ = menu.append(&update_item);
+    }
+    let _ = menu.append_items(&[
+        &sep1,
+        &enabled_item,
+        &test_duck_item,
+        &sep2,
+        &sessions_item,
+        &log_item,
+        &help_item,
+        &sep3,
+        &exit_item,
+    ]);
+
+    (menu, enabled_item)
 }
 
 fn write_utf16_fixed<const N: usize>(dst: &mut [u16; N], text: &str) {
@@ -393,6 +423,10 @@ mod tests {
         assert_eq!(
             parse_menu_action(&MenuId::new("open")),
             Some(TrayAction::Open)
+        );
+        assert_eq!(
+            parse_menu_action(&MenuId::new("update_available")),
+            Some(TrayAction::UpdateAvailable)
         );
         assert_eq!(
             parse_menu_action(&MenuId::new("enabled")),

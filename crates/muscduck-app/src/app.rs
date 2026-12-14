@@ -17,7 +17,7 @@ use iced::{Alignment, Element, Length, Size, Subscription, Task, Theme, widget, 
 use muscduck_audio::{
     AudioEvent, AudioSessionSnapshot, MeterDemand, SessionState, TargetSessionVolume, TargetVolume,
 };
-use muscduck_core::{AppSettings, DuckState, ProcessName, TriggerMode};
+use muscduck_core::{AppSettings, DuckState, ProcessName, TriggerMode, UpdateManifest};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::{ProcessStatus::K32EmptyWorkingSet, Threading::GetCurrentProcess};
 
@@ -28,7 +28,8 @@ use crate::controls::{
     reveal_focus, snap_threshold_db, view_controls,
 };
 use crate::dark_mode;
-use crate::help::{HelpTopic, help_scroll_id, view_help};
+use crate::focus_canvas::{self, Activation};
+use crate::help::{HelpTopic, HelpViewState, UpdateCheckStatus, help_scroll_id, view_help};
 use crate::log_view::{
     LogViewState, MAX_LOG_LINES, format_log_entry, local_time_hms, push_log_line, view_log,
 };
@@ -38,8 +39,14 @@ use crate::sessions::{
     SESSION_LIST, SessionLayout, SessionsViewState, apply_meter_updates, view_sessions,
 };
 use crate::shutdown::ShutdownCoordinator;
-use crate::theme::{self, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TabHighlight};
+use crate::theme::{
+    self, FONT_MONO_BOLD, FONT_UI_BOLD, SP_1, SP_2, SP_3, SP_4, TEXT_BASE, TEXT_SM, TEXT_XS,
+    TabHighlight,
+};
 use crate::tray::{EnabledState, Tab, TrayAction, TrayController, decode_embedded_icon};
+use crate::updater::{
+    AutoCheckState, CheckSource, UpdateChecker, UpdateEvent, open_url_in_browser,
+};
 
 const DEFAULT_WINDOW_WIDTH: f32 = 520.0;
 const DEFAULT_WINDOW_HEIGHT: f32 = 720.0;
@@ -54,6 +61,7 @@ pub(crate) enum DaemonEvent {
     ShowWindow,
     TrayAction(TrayAction),
     Audio(AudioEvent),
+    Update(UpdateEvent),
     SessionEnding,
 }
 
@@ -83,6 +91,11 @@ pub(crate) enum Message {
     PersistSettings,
     ToggleLogAutoScroll(bool),
     ClearLog,
+    ToggleCheckForUpdates(bool),
+    CheckForUpdatesNow,
+    InstallUpdate,
+    OpenReleaseNotes,
+    DismissUpdateBanner,
     CloseOverlays,
     FocusNext,
     FocusPrevious,
@@ -107,12 +120,25 @@ pub(crate) const fn compute_meter_demand(window: WindowPresence, active_tab: Tab
 pub(crate) struct BootConfig {
     pub(crate) settings: AppSettings,
     pub(crate) coordinator: Arc<ShutdownCoordinator>,
+    pub(crate) updater: UpdateChecker,
     pub(crate) session_hwnd: HWND,
 }
 
 /// Registers the single-consumer daemon event receiver before starting `iced::daemon`.
 pub(crate) fn install_daemon_receiver(rx: UnboundedReceiver<DaemonEvent>) {
     let _ = DAEMON_RX.set(Mutex::new(Some(rx)));
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BannerVisibility {
+    Visible,
+    Dismissed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReleasePageAction {
+    Install,
+    Notes,
 }
 
 /// Headless-first `iced::daemon` application state.
@@ -140,6 +166,10 @@ pub(crate) struct MuscDuckApp {
     session_details: bool,
     tray: Option<TrayController>,
     coordinator: Arc<ShutdownCoordinator>,
+    updater: UpdateChecker,
+    available_update: Option<UpdateManifest>,
+    update_banner: BannerVisibility,
+    update_status: UpdateCheckStatus,
     icon_rgba: Arc<(Vec<u8>, u32, u32)>,
     logo_handle: image::Handle,
     theme: Theme,
@@ -207,6 +237,10 @@ impl MuscDuckApp {
             session_details: false,
             tray,
             coordinator: config.coordinator,
+            updater: config.updater,
+            available_update: None,
+            update_banner: BannerVisibility::Visible,
+            update_status: UpdateCheckStatus::Idle,
             icon_rgba,
             logo_handle,
             theme: theme::gruvbox_theme(),
@@ -238,10 +272,7 @@ impl MuscDuckApp {
                 Task::none()
             }
             Message::WindowClosed(id) => self.handle_window_closed(id),
-            Message::Daemon(DaemonEvent::ShowWindow) => self.open_or_focus_window(),
-            Message::Daemon(DaemonEvent::TrayAction(action)) => self.handle_tray_action(action),
-            Message::Daemon(DaemonEvent::SessionEnding) => self.exit_cleanly(),
-            Message::Daemon(DaemonEvent::Audio(event)) => self.handle_audio_event(event),
+            Message::Daemon(event) => self.handle_daemon_event(event),
             Message::SelectTab(tab) => self.select_tab(tab),
             Message::ToggleEnabled => {
                 self.toggle_enabled();
@@ -316,11 +347,14 @@ impl MuscDuckApp {
                 self.log_lines.clear();
                 Task::none()
             }
-            Message::CloseOverlays => {
-                self.session_details = false;
-                self.target_picker_open = false;
-                Task::none()
+            Message::ToggleCheckForUpdates(enabled) => {
+                self.set_check_for_updates(AutoCheckState::from(enabled))
             }
+            Message::CheckForUpdatesNow => self.trigger_manual_update_check(),
+            Message::InstallUpdate => self.open_update_release_page(ReleasePageAction::Install),
+            Message::OpenReleaseNotes => self.open_update_release_page(ReleasePageAction::Notes),
+            Message::DismissUpdateBanner => self.dismiss_update_banner(),
+            Message::CloseOverlays => self.close_overlays(),
             Message::FocusNext => operation::focus_next().chain(reveal_focus()),
             Message::FocusPrevious => operation::focus_previous().chain(reveal_focus()),
         }
@@ -383,12 +417,27 @@ impl MuscDuckApp {
                 };
                 view_log(&view_state)
             }
-            Tab::Help => view_help(self.help_topic),
+            Tab::Help => {
+                let view_state = HelpViewState {
+                    active: self.help_topic,
+                    check_for_updates: self.settings.check_for_updates,
+                    update_status: &self.update_status,
+                };
+                view_help(&view_state)
+            }
         };
 
-        let root = column![header, tab_bar, body]
+        let mut root = column![header, tab_bar]
             .width(Length::Fill)
             .height(Length::Fill);
+        if let Some(manifest) = self
+            .available_update
+            .as_ref()
+            .filter(|_| self.update_banner == BannerVisibility::Visible)
+        {
+            root = root.push(view_update_banner(manifest, self.window_width));
+        }
+        root = root.push(body);
 
         container(root)
             .width(Length::Fill)
@@ -489,9 +538,34 @@ impl MuscDuckApp {
         Task::none()
     }
 
+    fn dismiss_update_banner(&mut self) -> Task<Message> {
+        self.update_banner = BannerVisibility::Dismissed;
+        Task::none()
+    }
+
+    fn close_overlays(&mut self) -> Task<Message> {
+        self.session_details = false;
+        self.target_picker_open = false;
+        Task::none()
+    }
+
+    fn handle_daemon_event(&mut self, event: DaemonEvent) -> Task<Message> {
+        match event {
+            DaemonEvent::ShowWindow => self.open_or_focus_window(),
+            DaemonEvent::TrayAction(action) => self.handle_tray_action(action),
+            DaemonEvent::SessionEnding => self.exit_cleanly(),
+            DaemonEvent::Audio(audio) => self.handle_audio_event(audio),
+            DaemonEvent::Update(update) => self.handle_update_event(update),
+        }
+    }
+
     fn handle_tray_action(&mut self, action: TrayAction) -> Task<Message> {
         match action {
             TrayAction::Open => self.open_or_focus_window(),
+            TrayAction::UpdateAvailable => {
+                self.update_banner = BannerVisibility::Visible;
+                self.open_or_focus_window()
+            }
             TrayAction::ShowTab(tab) => {
                 self.active_tab = tab;
                 self.target_picker_open = false;
@@ -509,6 +583,93 @@ impl MuscDuckApp {
             }
             TrayAction::Exit => self.exit_cleanly(),
         }
+    }
+
+    fn set_check_for_updates(&mut self, state: AutoCheckState) -> Task<Message> {
+        let enabled = state == AutoCheckState::Enabled;
+        if self.settings.check_for_updates != enabled {
+            self.settings.check_for_updates = enabled;
+            self.persist_settings();
+            self.updater.set_auto_check(state);
+            self.push_log(if enabled {
+                "updater: automatic update checks enabled"
+            } else {
+                "updater: automatic update checks disabled"
+            });
+        }
+        Task::none()
+    }
+
+    fn trigger_manual_update_check(&mut self) -> Task<Message> {
+        if !matches!(self.update_status, UpdateCheckStatus::Checking) {
+            self.update_status = UpdateCheckStatus::Checking;
+            self.updater.check_now();
+            self.push_log("updater: checking for updates");
+        }
+        Task::none()
+    }
+
+    fn open_update_release_page(&mut self, action: ReleasePageAction) -> Task<Message> {
+        let log_msg =
+            self.available_update.as_ref().and_then(|manifest| {
+                match open_url_in_browser(&manifest.release_url) {
+                    Ok(()) if action == ReleasePageAction::Install => Some(format!(
+                        "updater: opening release page for v{}",
+                        manifest.version
+                    )),
+                    Ok(()) => None,
+                    Err(err) => Some(format!("updater: failed to open release page: {err}")),
+                }
+            });
+        if let Some(msg) = log_msg {
+            self.push_log(&msg);
+            return self.snap_log_if_needed();
+        }
+        Task::none()
+    }
+
+    fn handle_update_event(&mut self, event: UpdateEvent) -> Task<Message> {
+        match event {
+            UpdateEvent::Available { manifest, source } => {
+                self.push_log(&format!("updater: update available v{}", manifest.version));
+                let is_new_version = self.available_update.as_ref().map(|m| m.version.as_str())
+                    != Some(manifest.version.as_str());
+                if source == CheckSource::Manual || is_new_version {
+                    self.update_banner = BannerVisibility::Visible;
+                }
+                if let Some(tray) = self.tray.as_mut() {
+                    tray.set_available_update(Some(&manifest.version));
+                }
+                self.update_status = UpdateCheckStatus::Available(manifest.version.clone());
+                self.available_update = Some(*manifest);
+            }
+            UpdateEvent::UpToDate { source } => {
+                self.available_update = None;
+                if let Some(tray) = self.tray.as_mut() {
+                    tray.set_available_update(None);
+                }
+                match source {
+                    CheckSource::Manual => {
+                        self.update_status = UpdateCheckStatus::UpToDate;
+                        self.push_log("updater: up to date");
+                    }
+                    CheckSource::Background => {
+                        self.update_status = UpdateCheckStatus::Idle;
+                    }
+                }
+            }
+            UpdateEvent::Failed {
+                user_message,
+                detail,
+                source,
+            } => {
+                self.push_log(&format!("updater: check failed: {detail}"));
+                if source == CheckSource::Manual {
+                    self.update_status = UpdateCheckStatus::Error(user_message);
+                }
+            }
+        }
+        self.snap_log_if_needed()
     }
 
     fn handle_audio_event(&mut self, event: AudioEvent) -> Task<Message> {
@@ -557,7 +718,7 @@ impl MuscDuckApp {
                     self.target_session_volumes.clear();
                     self.target_input = self.settings.target_process_name.as_str().to_owned();
                 }
-                if let Some(tray) = self.tray.as_ref() {
+                if let Some(tray) = self.tray.as_mut() {
                     tray.set_enabled(EnabledState::from(self.settings.enabled));
                 }
             }
@@ -674,7 +835,7 @@ impl MuscDuckApp {
     fn toggle_enabled(&mut self) {
         self.settings.enabled = !self.settings.enabled;
         self.persist_and_apply_settings();
-        if let Some(tray) = self.tray.as_ref() {
+        if let Some(tray) = self.tray.as_mut() {
             tray.set_enabled(EnabledState::from(self.settings.enabled));
         }
     }
@@ -682,6 +843,7 @@ impl MuscDuckApp {
     fn exit_cleanly(&mut self) -> Task<Message> {
         // Drop tray icon immediately so no ghost icon lingers in the notification area.
         let _ = self.tray.take();
+        self.updater.shutdown();
         self.coordinator.shutdown_audio();
         iced::exit()
     }
@@ -694,6 +856,114 @@ fn trim_tray_working_set() {
     // SAFETY: The handle identifies this live process. Trimming is best effort
     // and does not invalidate any allocations.
     let _ = unsafe { K32EmptyWorkingSet(process) };
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UpdateBannerLayout {
+    Inline,
+    Stacked,
+}
+
+impl UpdateBannerLayout {
+    const INLINE_MIN_WIDTH: f32 = 580.0;
+
+    fn for_width(window_width: f32) -> Self {
+        if window_width >= Self::INLINE_MIN_WIDTH {
+            Self::Inline
+        } else {
+            Self::Stacked
+        }
+    }
+}
+
+fn view_update_banner(manifest: &UpdateManifest, window_width: f32) -> Element<'_, Message> {
+    let title = text("Update available")
+        .font(FONT_UI_BOLD)
+        .size(TEXT_SM)
+        .wrapping(text::Wrapping::None);
+    let version = text(format!("v{}", manifest.version))
+        .font(FONT_MONO_BOLD)
+        .size(TEXT_SM)
+        .style(theme::accent_text)
+        .wrapping(text::Wrapping::None);
+    let heading = row![title, version]
+        .spacing(SP_2)
+        .align_y(Alignment::Center);
+
+    let install = focus_canvas::action(
+        button(
+            text("Install Update")
+                .font(FONT_UI_BOLD)
+                .size(TEXT_SM)
+                .wrapping(text::Wrapping::None),
+        )
+        .padding([SP_1, SP_3])
+        .style(theme::primary_button)
+        .on_press(Message::InstallUpdate)
+        .into(),
+        Message::InstallUpdate,
+        Activation::EnterOrSpace,
+        0.0,
+    );
+
+    let notes = focus_canvas::action(
+        button(
+            text("Release Notes")
+                .size(TEXT_SM)
+                .wrapping(text::Wrapping::None),
+        )
+        .padding([SP_1, SP_2])
+        .style(theme::dropdown_row_button)
+        .on_press(Message::OpenReleaseNotes)
+        .into(),
+        Message::OpenReleaseNotes,
+        Activation::EnterOrSpace,
+        0.0,
+    );
+
+    let dismiss = focus_canvas::action(
+        button(text("Dismiss").size(TEXT_XS).wrapping(text::Wrapping::None))
+            .padding([SP_1, SP_2])
+            .style(theme::ghost_button)
+            .on_press(Message::DismissUpdateBanner)
+            .into(),
+        Message::DismissUpdateBanner,
+        Activation::EnterOrSpace,
+        0.0,
+    );
+
+    let content: Element<'_, Message> = match UpdateBannerLayout::for_width(window_width) {
+        UpdateBannerLayout::Inline => row![
+            heading,
+            Space::new().width(Length::Fill),
+            install,
+            notes,
+            dismiss,
+        ]
+        .spacing(SP_2)
+        .align_y(Alignment::Center)
+        .width(Length::Fill)
+        .into(),
+        UpdateBannerLayout::Stacked => {
+            let top_row = row![heading, Space::new().width(Length::Fill), dismiss]
+                .spacing(SP_2)
+                .align_y(Alignment::Center)
+                .width(Length::Fill);
+            let actions_row = row![install, notes]
+                .spacing(SP_2)
+                .align_y(Alignment::Center);
+            column![top_row, actions_row]
+                .spacing(SP_2)
+                .width(Length::Fill)
+                .into()
+        }
+    };
+
+    container(content)
+        .width(Length::Fill)
+        .padding([SP_2, SP_4])
+        .style(theme::update_banner_container)
+        .into()
 }
 
 fn tab_button(label: String, tab: Tab, active: Tab) -> Element<'static, Message> {
@@ -888,5 +1158,21 @@ mod tests {
                 "closed window on {tab:?} must disable meter demand"
             );
         }
+    }
+
+    #[test]
+    fn update_banner_stacks_below_inline_width() {
+        assert_eq!(
+            super::UpdateBannerLayout::for_width(380.0),
+            super::UpdateBannerLayout::Stacked
+        );
+        assert_eq!(
+            super::UpdateBannerLayout::for_width(520.0),
+            super::UpdateBannerLayout::Stacked
+        );
+        assert_eq!(
+            super::UpdateBannerLayout::for_width(580.0),
+            super::UpdateBannerLayout::Inline
+        );
     }
 }

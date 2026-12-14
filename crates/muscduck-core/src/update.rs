@@ -1,0 +1,144 @@
+//! Release update manifest schema, `SemVer` channel comparison, and GitHub Releases parsing.
+
+use semver::Version;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+const MANIFEST_ASSET_NAME: &str = "update-manifest.json";
+
+/// Errors returned when parsing release metadata or comparing versions.
+#[derive(Debug, Error)]
+pub enum UpdateError {
+    /// A version string could not be parsed as strict `SemVer`.
+    #[error("invalid semver version '{version}': {source}")]
+    InvalidVersion {
+        version: String,
+        #[source]
+        source: semver::Error,
+    },
+
+    /// Manifest or GitHub Releases JSON could not be deserialized.
+    #[error("invalid update JSON: {0}")]
+    InvalidJson(#[from] serde_json::Error),
+}
+
+/// Release channel derived from the running application version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateChannel {
+    /// Stable release without a `SemVer` prerelease identifier (e.g. `2.0.0`).
+    Stable,
+    /// Prerelease build with a `SemVer` prerelease identifier (e.g. `2.0.0-beta.3`).
+    Prerelease,
+}
+
+/// Downloadable release binary metadata inside [`UpdateManifest`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateAsset {
+    pub name: String,
+    pub url: String,
+    pub sha256: String,
+}
+
+/// JSON manifest published alongside GitHub Releases by `scripts/generate-update-manifest.ps1`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateManifest {
+    pub version: String,
+    pub prerelease: bool,
+    pub release_url: String,
+    pub published_at: String,
+    pub installer: UpdateAsset,
+    pub portable: UpdateAsset,
+}
+
+impl UpdateManifest {
+    /// Deserializes an [`UpdateManifest`] from raw JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UpdateError::InvalidJson`] if the JSON does not match the manifest contract.
+    pub fn from_json(json: &str) -> Result<Self, UpdateError> {
+        Ok(serde_json::from_str(json)?)
+    }
+}
+
+/// Determines whether `version` belongs to the stable or prerelease update channel.
+///
+/// # Errors
+///
+/// Returns [`UpdateError::InvalidVersion`] if `version` is not valid `SemVer`.
+pub fn channel_for_version(version: &str) -> Result<UpdateChannel, UpdateError> {
+    let parsed = parse_semver(version)?;
+    if parsed.pre.is_empty() {
+        Ok(UpdateChannel::Stable)
+    } else {
+        Ok(UpdateChannel::Prerelease)
+    }
+}
+
+/// Returns `true` if `manifest` represents a strictly newer eligible release than `current_version`.
+///
+/// - Stable builds ignore prerelease manifests (`manifest.prerelease` or a non-empty prerelease tag)
+///   and only accept strictly newer stable releases.
+/// - Prerelease builds accept both strictly newer prereleases and graduation to stable.
+///
+/// # Errors
+///
+/// Returns [`UpdateError::InvalidVersion`] if either version string is not valid `SemVer`.
+pub fn is_newer_release(
+    current_version: &str,
+    manifest: &UpdateManifest,
+) -> Result<bool, UpdateError> {
+    let current = parse_semver(current_version)?;
+    let candidate = parse_semver(&manifest.version)?;
+
+    if current.pre.is_empty() && (manifest.prerelease || !candidate.pre.is_empty()) {
+        return Ok(false);
+    }
+
+    Ok(candidate > current)
+}
+
+#[derive(Deserialize)]
+struct GitHubRelease {
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    assets: Vec<GitHubAsset>,
+}
+
+#[derive(Deserialize)]
+struct GitHubAsset {
+    name: String,
+    browser_download_url: String,
+}
+
+/// Selects the `update-manifest.json` download URL from the newest non-draft release
+/// in a GitHub Releases API response (`/repos/{owner}/{repo}/releases?per_page=5`).
+///
+/// # Errors
+///
+/// Returns [`UpdateError::InvalidJson`] if `releases_json` is not a valid JSON array of releases.
+pub fn select_manifest_asset_url(releases_json: &str) -> Result<Option<String>, UpdateError> {
+    let releases: Vec<GitHubRelease> = serde_json::from_str(releases_json)?;
+    for release in releases {
+        if release.draft {
+            continue;
+        }
+        if let Some(asset) = release
+            .assets
+            .into_iter()
+            .find(|asset| asset.name == MANIFEST_ASSET_NAME)
+        {
+            return Ok(Some(asset.browser_download_url));
+        }
+    }
+    Ok(None)
+}
+
+fn parse_semver(raw: &str) -> Result<Version, UpdateError> {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    Version::parse(trimmed).map_err(|source| UpdateError::InvalidVersion {
+        version: raw.to_owned(),
+        source,
+    })
+}

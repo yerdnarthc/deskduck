@@ -67,10 +67,18 @@ fn golden_v1_0_1_beta_settings_round_trip() {
         parsed.pending_restore_target,
         Some(ProcessName::new("Spotify").unwrap())
     );
+    assert!(
+        parsed.check_for_updates,
+        "legacy v1.0.1-beta settings without CheckForUpdates must default to true"
+    );
 
     // Round-trip through JSON and verify exact PascalCase keys and values.
     let serialized = serde_json::to_string_pretty(&parsed).expect("serialize settings");
-    let expected_val: serde_json::Value = serde_json::from_str(GOLDEN_V1_0_1_BETA).unwrap();
+    let mut expected_val: serde_json::Value = serde_json::from_str(GOLDEN_V1_0_1_BETA).unwrap();
+    expected_val
+        .as_object_mut()
+        .expect("golden settings JSON object")
+        .insert("CheckForUpdates".to_owned(), serde_json::Value::Bool(true));
     let actual_val: serde_json::Value = serde_json::from_str(&serialized).unwrap();
     assert_eq!(actual_val, expected_val);
 
@@ -156,6 +164,33 @@ fn save_to_atomically_replaces_file_without_leaving_temp_files() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(entries, vec!["settings.json"]);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn check_for_updates_defaults_true_and_persists_false() {
+    let missing_key: AppSettings =
+        serde_json::from_str(r#"{ "Enabled": true }"#).expect("parse without CheckForUpdates");
+    assert!(
+        missing_key.check_for_updates,
+        "missing CheckForUpdates must default to true"
+    );
+
+    let dir = temp_test_dir("check-for-updates");
+    let path = dir.join("settings.json");
+
+    let settings = AppSettings {
+        check_for_updates: false,
+        ..AppSettings::default()
+    };
+    settings.save_to(&path).expect("save CheckForUpdates=false");
+
+    let loaded = AppSettings::load_from(&path);
+    assert!(
+        !loaded.check_for_updates,
+        "persisted CheckForUpdates=false must reload as false"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

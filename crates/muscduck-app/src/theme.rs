@@ -128,6 +128,13 @@ pub(crate) fn header_bar_container(_theme: &Theme) -> container::Style {
     }
 }
 
+pub(crate) fn update_banner_container(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(SURFACE)),
+        ..container::Style::default()
+    }
+}
+
 pub(crate) fn list_box_container(_theme: &Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(BG_HARD)),
@@ -213,6 +220,12 @@ pub(crate) fn faint_text(_theme: &Theme) -> text::Style {
     }
 }
 
+pub(crate) fn danger_text(_theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(DANGER),
+    }
+}
+
 pub(crate) fn tab_button(
     highlight: TabHighlight,
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
@@ -284,6 +297,26 @@ pub(crate) fn secondary_button(_theme: &Theme, status: button::Status) -> button
         border: Border {
             color: border_color,
             width: 1.0,
+            radius: Radius::new(6.0),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub(crate) fn ghost_button(_theme: &Theme, status: button::Status) -> button::Style {
+    let (bg, text_color) = match status {
+        button::Status::Active => (Color::TRANSPARENT, TEXT_MUTED),
+        button::Status::Hovered => (SURFACE_RAISED, TEXT_PRIMARY),
+        button::Status::Pressed => (BORDER_COLOR, TEXT_PRIMARY),
+        button::Status::Disabled => (Color::TRANSPARENT, TEXT_FAINT),
+    };
+    button::Style {
+        background: Some(Background::Color(bg)),
+        text_color,
+        border: Border {
+            color: Color::TRANSPARENT,
+            width: 0.0,
             radius: Radius::new(6.0),
         },
         shadow: Shadow::default(),
@@ -471,8 +504,9 @@ mod tests {
 
     use super::{
         SessionRowHighlight, StatusDotTone, TabHighlight, app_scrollable, dropdown_row_button,
-        gruvbox_theme, header_bar_container, list_box_container, primary_button, secondary_button,
-        session_row_container, status_dot_style, tab_button,
+        ghost_button, gruvbox_theme, header_bar_container, list_box_container, primary_button,
+        secondary_button, session_row_container, status_dot_style, tab_button,
+        update_banner_container,
     };
 
     #[test]
@@ -578,6 +612,10 @@ mod tests {
             header_bar_container(&theme).shadow.color.a,
         );
         assert_no_shadow(
+            "update_banner_container",
+            update_banner_container(&theme).shadow.color.a,
+        );
+        assert_no_shadow(
             "list_box_container",
             list_box_container(&theme).shadow.color.a,
         );
@@ -622,6 +660,7 @@ mod tests {
                 "dropdown_row_button",
                 dropdown_row_button(&theme, status).shadow.color.a,
             );
+            assert_no_shadow("ghost_button", ghost_button(&theme, status).shadow.color.a);
             for highlight in [TabHighlight::Active, TabHighlight::Inactive] {
                 assert_no_shadow(
                     "tab_button",
